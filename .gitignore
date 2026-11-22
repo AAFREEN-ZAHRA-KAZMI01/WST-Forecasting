@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+data/
+dataset/
+checkpoints/
+test_results/
+Time-Series-Library/
+*.aux
+*.log
+*.out
+*.blg
+*.synctex.gz
+.DS_Store

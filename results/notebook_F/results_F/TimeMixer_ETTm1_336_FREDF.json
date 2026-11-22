@@ -1,0 +1,1 @@
+{"model": "TimeMixer", "dataset": "ETTm1", "horizon": 336, "loss": "FREDF", "mse": 0.3849421441555023, "mae": 0.39675965905189514, "seconds": 689, "script": "TimeMixer_ETTm1.sh", "gpu": true}

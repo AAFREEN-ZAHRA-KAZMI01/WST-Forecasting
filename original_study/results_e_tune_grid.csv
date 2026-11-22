@@ -1,0 +1,85 @@
+ds,model,method,config,loss,tag,val,test,seed
+ETTh1,mlp,distdf_off,distdf_off_a0.2,distdf_off_a0.2,lrl0.003,0.6993532329336583,0.3883289385098743,0
+ETTh2,dlinear,timeo1_off,timeo1_off_a0.5,timeo1_off_a0.5,lrl0.003,0.2271691196360445,0.32736453440919683,0
+ETTh2,dlinear,wst_spec,wst_spec lr_loss=0.01,wst_spec,lrl0.01,0.20782212202514533,0.2901856522789631,0
+ETTh1,dlinear,fredf_off,fredf_off_a0.5,fredf_off_a0.5,lrl0.003,0.6642740927160811,0.38023895892443044,0
+ETTh1,dlinear,timeo1_off,timeo1_off_a0.5,timeo1_off_a0.5,lrl0.003,0.6531076887035672,0.38963743791810934,0
+ETTh2,mlp,wst_spec,wst_spec lr_loss=0.001,wst_spec,lrl0.001,0.21602629271594748,0.2825126424226698,0
+ETTh2,mlp,ar_t2,ar_t2 lr_loss=0.003,ar_t2,lrl0.003,0.2087375314416891,0.2843110751053956,0
+ETTh2,dlinear,wst,wst lr_loss=0.001,wst,lrl0.001,0.2113295255160244,0.2924604482586347,0
+ETTh2,dlinear,fredf_off,fredf_off_a1.0,fredf_off_a1.0,lrl0.003,0.20779726964913547,0.29036552466377596,0
+ETTh1,mlp,ar_t2,ar_t2 lr_loss=0.003,ar_t2,lrl0.003,0.6913553951968187,0.37945304401636104,0
+ETTh1,mlp,fredf_off,fredf_off_a0.2,fredf_off_a0.2,lrl0.003,0.6957736433821172,0.3808306091105091,0
+ETTh1,dlinear,fredf_off,fredf_off_a1.0,fredf_off_a1.0,lrl0.003,0.6677692088182333,0.3797226986620501,0
+ETTh1,dlinear,ar_t2,ar_t2 lr_loss=0.001,ar_t2,lrl0.001,0.662680363922106,0.3802856622725111,0
+ETTh2,mlp,timeo1_off,timeo1_off_a1.0,timeo1_off_a1.0,lrl0.003,0.21281910893284603,0.2850592741795439,0
+ETTh2,dlinear,distdf_off,distdf_off_a0.05,distdf_off_a0.05,lrl0.003,0.24499574334965696,0.35745887700906215,0
+ETTh2,mlp,ar_t2,ar_t2 lr_loss=0.001,ar_t2,lrl0.001,0.20881954824821536,0.28010300033528895,0
+ETTh2,dlinear,wst,wst lr_loss=0.01,wst,lrl0.01,0.2167373248916656,0.29304644211322883,0
+ETTh1,mlp,fredf_off,fredf_off_a0.5,fredf_off_a0.5,lrl0.003,0.6974053217772185,0.3790013473339852,0
+ETTh2,mlp,wst_spec,wst_spec lr_loss=0.01,wst_spec,lrl0.01,0.20937442810522996,0.2824827765749898,0
+ETTh2,mlp,ar_t2,ar_t2 lr_loss=0.01,ar_t2,lrl0.01,0.20878998295837073,0.2869950962319398,0
+ETTh2,mlp,fredf_off,fredf_off_a0.8,fredf_off_a0.8,lrl0.003,0.20791085128999423,0.2818825197900637,0
+ETTh1,dlinear,ar_t2,ar_t2 lr_loss=0.003,ar_t2,lrl0.003,0.6680175029855412,0.37960616988463924,0
+ETTh2,dlinear,wst_spec,wst_spec lr_loss=0.001,wst_spec,lrl0.001,0.20781945874877106,0.2907554838446824,0
+ETTh1,dlinear,wst_spec,wst_spec lr_loss=0.01,wst_spec,lrl0.01,0.6678975491011317,0.37944010959340535,0
+ETTh2,dlinear,distdf_off,distdf_off_a0.005,distdf_off_a0.005,lrl0.003,0.24743657979209413,0.3625568889191673,0
+ETTh2,mlp,wst,wst lr_loss=0.01,wst,lrl0.01,0.20905533378283428,0.289163745202763,0
+ETTh2,dlinear,fredf_off,fredf_off_a0.5,fredf_off_a0.5,lrl0.003,0.210252795855775,0.29182948865594543,0
+ETTh1,dlinear,distdf_off,distdf_off_a0.05,distdf_off_a0.05,lrl0.003,0.6484659068898543,0.38772895827990084,0
+ETTh1,mlp,wst,wst lr_loss=0.003,wst,lrl0.003,0.6927049228367851,0.3785360003165876,0
+ETTh1,mlp,distdf_off,distdf_off_a0.5,distdf_off_a0.5,lrl0.003,0.693627489286783,0.3909218843506882,0
+ETTh1,dlinear,timeo1_off,timeo1_off_a0.8,timeo1_off_a0.8,lrl0.003,0.6627546017074357,0.38564161333434854,0
+ETTh1,dlinear,distdf_off,distdf_off_a0.5,distdf_off_a0.5,lrl0.003,0.656256837690754,0.3913468731298624,0
+ETTh2,dlinear,wst_spec,wst_spec lr_loss=0.003,wst_spec,lrl0.003,0.2067767401296807,0.28921813051690604,0
+ETTh1,mlp,ar_t2,ar_t2 lr_loss=0.001,ar_t2,lrl0.001,0.6943028030858607,0.37943463902336066,0
+ETTh1,dlinear,distdf_off,distdf_off_a0.2,distdf_off_a0.2,lrl0.003,0.6528510164865992,0.39275682333076856,0
+ETTh1,dlinear,timeo1_off,timeo1_off_a0.2,timeo1_off_a0.2,lrl0.003,0.6501235564040192,0.38678706846573907,0
+ETTh1,dlinear,wst_spec,wst_spec lr_loss=0.001,wst_spec,lrl0.001,0.6671445118807173,0.3819399263366141,0
+ETTh2,mlp,fredf_off,fredf_off_a0.5,fredf_off_a0.5,lrl0.003,0.20741048511036483,0.2884496959690519,0
+ETTh2,mlp,wst,wst lr_loss=0.003,wst,lrl0.003,0.20834174269110134,0.2871024266872649,0
+ETTh2,dlinear,wst,wst lr_loss=0.003,wst,lrl0.003,0.21370943638058904,0.29126428338496246,0
+ETTh2,dlinear,timeo1_off,timeo1_off_a0.2,timeo1_off_a0.2,lrl0.003,0.24648391581441823,0.3607312839296401,0
+ETTh2,mlp,timeo1_off,timeo1_off_a0.5,timeo1_off_a0.5,lrl0.003,0.2134458575950297,0.29543831998021663,0
+ETTh2,dlinear,ar_t2,ar_t2 lr_loss=0.003,ar_t2,lrl0.003,0.2098402885755963,0.28901782541730786,0
+ETTh2,mlp,wst_spec,wst_spec lr_loss=0.003,wst_spec,lrl0.003,0.21004152874401555,0.280178128314485,0
+ETTh2,mlp,distdf_off,distdf_off_a0.5,distdf_off_a0.5,lrl0.003,0.21224202745295268,0.29734754057697754,0
+ETTh2,mlp,fredf_off,fredf_off_a1.0,fredf_off_a1.0,lrl0.003,0.20993022007178658,0.28048906791838984,0
+ETTh2,mlp,wst,wst lr_loss=0.001,wst,lrl0.001,0.20724773512973413,0.2855503449819532,0
+ETTh1,mlp,timeo1_off,timeo1_off_a0.5,timeo1_off_a0.5,lrl0.003,0.6967279854743738,0.3834821512059716,0
+ETTh2,mlp,distdf_off,distdf_off_a0.05,distdf_off_a0.05,lrl0.003,0.21447171158002587,0.2956362122683033,0
+ETTh1,mlp,ar_t2,ar_t2 lr_loss=0.01,ar_t2,lrl0.01,0.6921977607105454,0.37968519989767674,0
+ETTh1,mlp,timeo1_off,timeo1_off_a0.2,timeo1_off_a0.2,lrl0.003,0.6970398079669199,0.3843527879410853,0
+ETTh1,mlp,timeo1_off,timeo1_off_a1.0,timeo1_off_a1.0,lrl0.003,0.7124796121601693,0.39070732362598315,0
+ETTh2,dlinear,distdf_off,distdf_off_a0.5,distdf_off_a0.5,lrl0.003,0.2146322136385131,0.2980024801030713,0
+ETTh1,mlp,timeo1_off,timeo1_off_a0.8,timeo1_off_a0.8,lrl0.003,0.6971077486481576,0.38226176951087887,0
+ETTh1,dlinear,wst,wst lr_loss=0.001,wst,lrl0.001,0.6669159355597322,0.37869905711667523,0
+ETTh1,mlp,fredf_off,fredf_off_a1.0,fredf_off_a1.0,lrl0.003,0.7001064058225399,0.3789901932987625,0
+ETTh1,mlp,distdf_off,distdf_off_a0.005,distdf_off_a0.005,lrl0.003,0.6975029425446962,0.3848053195063371,0
+ETTh1,mlp,wst_spec,wst_spec lr_loss=0.01,wst_spec,lrl0.01,0.693052401089756,0.3790062856661965,0
+ETTh1,dlinear,timeo1_off,timeo1_off_a1.0,timeo1_off_a1.0,lrl0.003,0.67709060725039,0.39123507396394375,0
+ETTh2,dlinear,timeo1_off,timeo1_off_a1.0,timeo1_off_a1.0,lrl0.003,0.2087266445689867,0.29143832515649043,0
+ETTh1,dlinear,ar_t2,ar_t2 lr_loss=0.01,ar_t2,lrl0.01,0.6724422590828578,0.37795536849726424,0
+ETTh1,dlinear,fredf_off,fredf_off_a0.2,fredf_off_a0.2,lrl0.003,0.6629902056550291,0.3837038146967438,0
+ETTh1,mlp,wst,wst lr_loss=0.001,wst,lrl0.001,0.6923149907895721,0.3773878568623365,0
+ETTh2,mlp,timeo1_off,timeo1_off_a0.8,timeo1_off_a0.8,lrl0.003,0.2114593101462982,0.2940031980606005,0
+ETTh2,dlinear,distdf_off,distdf_off_a0.2,distdf_off_a0.2,lrl0.003,0.24325142046972514,0.35373069709046656,0
+ETTh1,dlinear,wst,wst lr_loss=0.003,wst,lrl0.003,0.6726775416005439,0.3768694864334872,0
+ETTh1,dlinear,distdf_off,distdf_off_a0.005,distdf_off_a0.005,lrl0.003,0.6490594522600613,0.3873435930420193,0
+ETTh1,dlinear,fredf_off,fredf_off_a0.8,fredf_off_a0.8,lrl0.003,0.6671584085061875,0.3797996686015912,0
+ETTh1,mlp,wst_spec,wst_spec lr_loss=0.001,wst_spec,lrl0.001,0.6972035660686233,0.3812191677753911,0
+ETTh2,mlp,fredf_off,fredf_off_a0.2,fredf_off_a0.2,lrl0.003,0.20980997606557772,0.29044816032723403,0
+ETTh2,mlp,distdf_off,distdf_off_a0.005,distdf_off_a0.005,lrl0.003,0.21521868963796806,0.2979955057002463,0
+ETTh2,dlinear,ar_t2,ar_t2 lr_loss=0.01,ar_t2,lrl0.01,0.2142447194492979,0.2921392228976981,0
+ETTh2,dlinear,fredf_off,fredf_off_a0.8,fredf_off_a0.8,lrl0.003,0.20801143589168164,0.289646706161636,0
+ETTh1,mlp,distdf_off,distdf_off_a0.05,distdf_off_a0.05,lrl0.003,0.6984986196881412,0.384791523066812,0
+ETTh2,dlinear,timeo1_off,timeo1_off_a0.8,timeo1_off_a0.8,lrl0.003,0.2220611392244005,0.3159698170638037,0
+ETTh2,mlp,distdf_off,distdf_off_a0.2,distdf_off_a0.2,lrl0.003,0.21277563866870244,0.297844351199159,0
+ETTh1,dlinear,wst,wst lr_loss=0.01,wst,lrl0.01,0.6743557793264299,0.376964842581164,0
+ETTh1,mlp,fredf_off,fredf_off_a0.8,fredf_off_a0.8,lrl0.003,0.6989385153010654,0.37903427511461274,0
+ETTh2,mlp,timeo1_off,timeo1_off_a0.2,timeo1_off_a0.2,lrl0.003,0.21474303181705245,0.2974284605561255,0
+ETTh1,mlp,wst,wst lr_loss=0.01,wst,lrl0.01,0.692627909065893,0.3784714388237903,0
+ETTh2,dlinear,fredf_off,fredf_off_a0.2,fredf_off_a0.2,lrl0.003,0.22067715805535074,0.3134734358636296,0
+ETTh2,dlinear,ar_t2,ar_t2 lr_loss=0.001,ar_t2,lrl0.001,0.21399823489062367,0.2997854851938531,0
+ETTh1,dlinear,wst_spec,wst_spec lr_loss=0.003,wst_spec,lrl0.003,0.6601455050573866,0.38038168006486706,0
+ETTh1,mlp,wst_spec,wst_spec lr_loss=0.003,wst_spec,lrl0.003,0.691849539411815,0.3788223400965525,0

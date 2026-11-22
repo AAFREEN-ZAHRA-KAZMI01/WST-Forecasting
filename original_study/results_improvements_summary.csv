@@ -1,0 +1,13 @@
+rule,variant,mean_pct_vs_wst,settings_better,n,worst_pct,best_pct
+early stopping (patience 3),1: spectral Σ,-0.5801299398422723,6,8,0.9698498132046661,-2.7525365432975653
+early stopping (patience 3),1+4: spectral Σ + smooth prior,-0.5946848342765295,5,8,0.9870548058690076,-2.7598799005416264
+early stopping (patience 3),4: regularised full Σ,0.04324641809202078,4,8,0.28395987560415614,-0.1707275879815618
+early stopping (patience 3),3: WST + 30-ep cosine,-0.14096993728960444,8,8,-0.02335068896532749,-0.3920807044908218
+early stopping (patience 3),1+3+4 combined,-0.6344419137396686,6,8,0.9734785012246587,-2.868514188655537
+early stopping (patience 3),4: regularised Gaussian (WG),3.883986545559706,1,8,11.415170670673849,-0.33266831056178686
+last epoch (no validation selection),1: spectral Σ,-0.6131495825872556,6,8,0.6549208152378594,-2.305032162883981
+last epoch (no validation selection),1+4: spectral Σ + smooth prior,-0.5769591000983874,6,8,0.710176782376919,-2.154118893965707
+last epoch (no validation selection),4: regularised full Σ,0.06311644276605333,4,8,0.37332914351809077,-0.2567318560378073
+last epoch (no validation selection),3: WST + 30-ep cosine,-0.20388126829329908,7,8,0.051508459548787994,-0.3915260488712485
+last epoch (no validation selection),1+3+4 combined,-0.6000098826194827,6,8,0.42388425657022016,-2.2307637233580344
+last epoch (no validation selection),4: regularised Gaussian (WG),429.1076817171238,1,8,2699.4053807380637,-0.3071545569091524

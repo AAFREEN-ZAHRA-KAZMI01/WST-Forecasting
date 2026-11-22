@@ -1,0 +1,1 @@
+{"model": "TimeMixer", "dataset": "Weather", "horizon": 96, "loss": "MSE", "mse": 0.16157197952270508, "mae": 0.2079188972711563, "seconds": 470, "script": "TimeMixer.sh", "gpu": true}

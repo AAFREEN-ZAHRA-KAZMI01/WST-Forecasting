@@ -1,0 +1,10 @@
+loss,ms_per_step,loss_params_per_channel,relative to MSE
+mse,2.695,0,1.0
+fredf_off,3.624,0,1.34
+timeo1_off,3.53,0,1.31
+distdf_off,6.56,0,2.43
+wgauss,13.882,9312,5.15
+wst,21.51,9312,7.98
+wst_spec,18.858,49,7.0
+ar_t2,25.034,3,9.29
+ar_t,47.524,9,17.63

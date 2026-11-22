@@ -1,0 +1,1 @@
+{"nu0": Infinity, "n": 500, "loss": "mse", "seed": 0, "test_mse": 0.10347110239664714, "oracle_mse": 0.09105326622370144, "epochs": 400}

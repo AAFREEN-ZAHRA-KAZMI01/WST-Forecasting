@@ -1,0 +1,1 @@
+{"model": "iTransformer", "dataset": "Weather", "horizon": 96, "loss": "WST_AR_WC", "mse": 0.17443996667861938, "mae": 0.2135917991399765, "seconds": 193, "script": "iTransformer.sh", "gpu": true}

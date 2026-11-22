@@ -1,0 +1,47 @@
+[
+ {
+  "loss": "mse",
+  "ms_per_step": 2.695,
+  "loss_params_per_channel": 0
+ },
+ {
+  "loss": "fredf_off",
+  "ms_per_step": 3.624,
+  "loss_params_per_channel": 0
+ },
+ {
+  "loss": "timeo1_off",
+  "ms_per_step": 3.53,
+  "loss_params_per_channel": 0
+ },
+ {
+  "loss": "distdf_off",
+  "ms_per_step": 6.56,
+  "loss_params_per_channel": 0
+ },
+ {
+  "loss": "wgauss",
+  "ms_per_step": 13.882,
+  "loss_params_per_channel": 9312
+ },
+ {
+  "loss": "wst",
+  "ms_per_step": 21.51,
+  "loss_params_per_channel": 9312
+ },
+ {
+  "loss": "wst_spec",
+  "ms_per_step": 18.858,
+  "loss_params_per_channel": 49
+ },
+ {
+  "loss": "ar_t2",
+  "ms_per_step": 25.034,
+  "loss_params_per_channel": 3
+ },
+ {
+  "loss": "ar_t",
+  "ms_per_step": 47.524,
+  "loss_params_per_channel": 9
+ }
+]

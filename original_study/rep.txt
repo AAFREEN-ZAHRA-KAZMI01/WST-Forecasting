@@ -1,0 +1,380 @@
+        PHASE II — IMPLEMENTATION AND INITIAL RESULTS
+     Learned Whitened Student-t Loss (WST-Loss) for Deep Time-Series Forecasting
+                          Mathematical Foundations for AI — Research Project
+                     Group members: Name 1, Name 2, Name 3 Date: dd-mm-yyyy
+
+1. Summary
+This phase implements the methodology proposed after the Phase I literature review: a training objective that
+replaces the independent per-step squared error of MSE with a likelihood whose residual covariance across
+the 96 forecast steps is learned jointly with the forecaster, with either a Gaussian (WG-Loss) or a multivariate
+Student-t (WST-Loss) residual law. We implemented it in JAX together with simplified re-implementations
+of FreDF, Time-o1 and DistDF, and ran 376 training runs on ETTh1 and ETTh2 (input 96, horizon 96) with
+two backbones (DLinear, MLP).
+   ● Headline. WST-Loss gave the lowest mean test MSE in 7 of 8 settings (4 dataset/backbone pairs ×
+     clean or corrupted training labels). Relative to plain MSE the change is -2.07% to -9.94% (negative =
+     better); relative to the strongest baseline, FreDF-style, it is 0.43% to 2.04% better, and in 2 of 8 settings
+     that margin is smaller than one standard deviation of the FreDF-style runs.
+   ● The result survives a fixed-budget control. The main protocol uses early stopping on validation
+     MSE, which stops MSE-trained runs after about six epochs (best epoch within the first few) but lets
+     WST-Loss train for about fourteen. With every loss trained for exactly 15 epochs and the final model
+     evaluated, WST-Loss is still lowest or tied-lowest in all four settings (Section 4.5).
+   ● The stated mechanism is only partly supported. The residual correlation of the forecasts is not
+     reduced by any loss, including ours (Section 4.3). Ablations show that on ETTh2 most of the gain
+     comes from the Student-t likelihood with a scalar scale, while the full learned covariance adds a further
+     1–2% on three of four settings under equal budget (Section 4.4).
+   ● Gaussian variant is unstable. WG-Loss diverges on ETTh2 without early stopping (test MSE 26.2
+     and 1.72 under the fixed budget); the Student-t variant did not.
+   ● Scope. Two datasets, one horizon, two small backbones, and baselines that are our own untuned
+     simplifications. These are initial results, not a claim of state of the art.
+
+2. Proposed Methodology
+2.1 Setting and motivation
+A forecaster f_θ maps a history x ∈ ℝ^96 of one channel to ŷ ∈ ℝ^H (H = 96), and r = y − ŷ is the residual
+vector. MSE treats the H residuals as independent with equal variance. If instead r ~ N(0, Σ) with a non-
+diagonal Σ, the negative log-likelihood is
+                             −log p(y | x) = ½ rᵀ Σ⁻¹ r + ½ log|Σ| + const,
+and the gradient with respect to ŷ is Σ⁻¹ r, not r. MSE therefore follows the likelihood direction only when Σ is
+proportional to the identity; this is the same observation that motivates FreDF (bias of the direct-forecast
+objective under label autocorrelation), but here it is stated for the residual covariance, which is the quantity
+that can be estimated from the model itself. Note that this Σ is the covariance of residuals marginally over x,
+not conditionally on x; the conditional case raised as Gap 1 in Phase I is not addressed here.
+
+2.2 WG-Loss and WST-Loss
+For each channel c we parametrise Σ_c = L_c L_cᵀ with L_c lower-triangular, diagonal L_ii = softplus(a_i) +
+10⁻³, initialised at L_c = I, and whiten the residual by z = L_c ⁻¹ r (a triangular solve). The two objectives,
+averaged over windows and channels and divided by H, are
+                                     ℓ_G = (1/H) [ ½‖z‖² + Σᵢ log Lᵢᵢ ]
+   ℓ_T = (1/H) [ ((ν + H)/2) · log(1 + ‖z‖²/ν) + Σᵢ log Lᵢᵢ + log Γ(ν/2) − log Γ((ν + H)/2) +
+                                          (H/2) log ν ]
+
+                                                     Page 1
+The Student-t degrees of freedom ν = 2.05 + softplus(η) is learned (initialised at 10). Both objectives are exact
+negative log-likelihoods up to constants that do not depend on the parameters, so L_c and ν are trained by the
+same optimiser as the forecaster; there is no mixing weight α, γ or λ between loss terms, which addresses the
+weight-selection issue of Phase I Gap 3 (the learning rate of the covariance parameters and the initial ν remain
+hyper-parameters). Σ is trained only as an auxiliary parameter; the forecaster at test time is unchanged.
+
+2.3 Properties
+Proposition 1 (bounded influence). Let ρ_T(z) = ((ν + H)/2) log(1 + ‖z‖²/ν). Then ∇_z ρ_T = (ν + H) z / (ν +
+‖z‖²), whose norm (ν + H) t /(ν + t²), t = ‖z‖, is maximised at t = √ν and never exceeds (ν + H)/(2√ν). For the
+Gaussian ρ_G = ½‖z‖², ∇_z ρ_G = z is unbounded. Equivalently, ∇_r ℓ_T = w(z) Σ⁻¹ r with weight w(z) = (ν +
+H)/(ν + ‖z‖²), so windows with a large Mahalanobis residual are down-weighted, and a few corrupted windows
+cannot dominate a gradient step.
+Proposition 2 (what whitening cannot change for a linear model). Suppose the model is linear in its
+parameters with a separate weight vector per horizon step and the same regressors X for all steps, as DLinear
+is (it is a re-parametrisation of a full linear map from the 96 inputs to the 96 outputs), and Σ is the same for all
+series. The Gaussian first-order condition is Xᵀ(Y − XW)Σ⁻¹ = 0, and since Σ⁻¹ is invertible this reduces to the
+OLS normal equations XᵀXW = XᵀY. Hence, for any fixed Σ, WG-Loss has the same population-level
+optimum as MSE for such a model, and any difference we observe comes from the optimisation path, early
+stopping, or channel-specific Σ_c (our weights are shared across channels, so equivalence holds only
+approximately). This is why we also report a closed-form OLS reference (Section 4.3) and a fixed-budget
+control (Section 4.5).
+Remark (relation to frequency-domain losses; analytical, not verified numerically here). If Σ is Toeplitz
+and approximated by a circulant matrix F*ΛF, then rᵀΣ⁻¹r ≈ Σ_k |R_k|²/λ_k, a squared frequency error
+weighted by the inverse spectral density (the Whittle form). FreDF applies an ℓ1 frequency error with uniform
+weights, and Time-o1 applies uniform weights to the leading SVD directions of the label covariance. A
+learned Σ can be read as learning those weights from the residuals rather than fixing them.
+
+2.4 Implementation and cost
+The covariance has C·H(H+1)/2 ≈ 32k free parameters (C = 7 channels), trained with Adam at learning rate
+3·10⁻³ against 10⁻³ for the forecaster. Each step needs one batched triangular solve per channel. On CPU,
+seconds per epoch for DLinear on ETTh1 were 0.33 (MSE), 0.45 (FreDF-style), 0.36 (Time-o1-style), 1.75
+(DistDF-style), 0.84 (WG-Loss) and 0.92 (WST-Loss), so WST-Loss costs about 2.8 times MSE per epoch
+but less than our DistDF-style implementation (timings were taken while two experiments shared the two
+CPU cores, so they are indicative only).
+
+3. Experimental Setup
+ Item                                                                   Choice
+
+                        ETTh1 and ETTh2 (hourly, 7 variables, 17,420 steps; Zhou et al., 2021). Chronological split 8,640 /
+ Data                  2,880 / 2,880 steps, standardised with training statistics. Input 96, horizon 96, stride 1: 8,449 / 2,785 /
+                                                  2,785 windows. Channel-independent modelling.
+
+                       DLinear (moving-average kernel 25, two linear layers shared across channels; Zeng et al., 2023). MLP
+ Backbones
+                                   (instance normalisation, one hidden layer of 256 GELU units, linear skip).
+
+                     MSE; FreDF-style: 0.8·ℓ1 of the orthonormal rFFT residual + 0.2·MSE; Time-o1-style: 0.8·ℓ1 over the K
+                      = 48 leading SVD components of the standardised training labels + 0.2·MSE; DistDF-style: 0.1·Bures–
+ Compared losses
+                         Wasserstein discrepancy between batch joint [history, label] and [history, forecast] (192-d, batch
+                              mean/covariance, ridge 10⁻³, divided by dimension) + 0.9·MSE; WG-Loss; WST-Loss.
+
+                      Adam, batch 32 windows, at most 15 epochs. Main protocol: early stopping on validation MSE (patience
+ Training                3), best-validation model evaluated on test. Fixed-budget control: exactly 15 epochs, final model
+                                                                     evaluated.
+
+                            Main and ablation: 5 seeds. Fixed-budget control: 3 seeds. DLinear starts from a deterministic
+ Seeds                 initialisation, so for DLinear a seed changes the data order (and the contamination draw), not the initial
+                                                                        weights.
+
+
+                                                            Page 2
+Item                                                                 Choice
+
+                      For 10% of training windows (drawn per seed) N(0, 3²) noise (standardised units) is added to the label
+Corrupted labels
+                             window. Validation and test data are clean. Only labels are altered; histories are not.
+
+Metrics                       Test MSE and MAE in standardised units, averaged over all 96 steps and 7 channels.
+
+                       No hyper-parameter was tuned on the test set. Baseline weights (0.8, 0.1, K = 48) and ours (learning
+Tuning              rates, initial ν) were fixed in advance. A 2-epoch smoke test printed test MSE, but no setting was changed
+                                                                     afterwards.
+The three published objectives are our own simplified re-implementations, not the authors’ code, and their
+weights were not tuned per dataset as in the original papers. Differences to published numbers, and between
+our baselines, should not be read as a statement about the original methods.
+
+4. Results
+4.1 Main comparison
+Tables 1 and 2 give test MSE (mean ± standard deviation over 5 seeds, horizon 96, standardised units; lowest
+mean in bold). Figures 3 and 4 show the same data with individual seeds.
+                                              Table 1. Clean training labels
+
+Loss                             ETTh1 DLinear             ETTh1 MLP              ETTh2 DLinear             ETTh2 MLP
+
+MSE (DF)                         0.3901 ± 0.0029          0.3862 ± 0.0039         0.3211 ± 0.0246         0.3018 ± 0.0029
+
+FreDF-style                      0.3815 ± 0.0012          0.3798 ± 0.0018         0.2972 ± 0.0056         0.2906 ± 0.0023
+
+Time-o1-style                    0.3826 ± 0.0006          0.3827 ± 0.0032         0.2967 ± 0.0030         0.2933 ± 0.0022
+
+DistDF-style                     0.3906 ± 0.0029          0.3883 ± 0.0035         0.3182 ± 0.0230         0.3034 ± 0.0027
+
+WG-Loss (ours)                   0.3779 ± 0.0007          0.3774 ± 0.0004         0.3550 ± 0.0092         0.2916 ± 0.0007
+
+WST-Loss (ours)                  0.3771 ± 0.0001          0.3782 ± 0.0003         0.2911 ± 0.0001         0.2869 ± 0.0005
+                    Table 2. 10% of training windows with corrupted labels (clean validation and test)
+
+Loss                             ETTh1 DLinear             ETTh1 MLP              ETTh2 DLinear             ETTh2 MLP
+
+MSE (DF)                         0.3912 ± 0.0012          0.3906 ± 0.0010         0.3225 ± 0.0142         0.3039 ± 0.0034
+
+FreDF-style                      0.3823 ± 0.0011          0.3807 ± 0.0013         0.2960 ± 0.0029         0.2901 ± 0.0025
+
+Time-o1-style                    0.3850 ± 0.0010          0.3857 ± 0.0026         0.2989 ± 0.0036         0.2941 ± 0.0024
+
+DistDF-style                     0.3920 ± 0.0011          0.3944 ± 0.0021         0.3209 ± 0.0136         0.3064 ± 0.0027
+
+WG-Loss (ours)                   0.3852 ± 0.0006          0.3860 ± 0.0015         0.3197 ± 0.0014         0.2943 ± 0.0010
+
+WST-Loss (ours)                  0.3774 ± 0.0001          0.3781 ± 0.0004         0.2904 ± 0.0001         0.2880 ± 0.0004
+WST-Loss has the lowest mean in 7 of 8 settings; in the remaining one (ETTh1 MLP, clean) WG-Loss is
+lower by 0.0008, roughly two to three standard deviations of either method. FreDF-style and Time-o1-style
+are the strongest baselines; we use FreDF-style as the reference because it is the lower of the two in seven of
+eight settings. The DistDF-style implementation does not beat MSE in 6 of 8 settings (change between -0.93%
+and +0.98%); with batch statistics of a 192-dimensional vector from 224 series and an untuned weight, we
+regard this as a weakness of our implementation rather than evidence against DistDF.
+The corrupted-label protocol turned out to be mild: it changes MSE-trained models by only +0.28% to
++1.13%. It therefore does not separate a robustness benefit from the benefit already present with clean labels.
+The one visible contrast is between the two likelihoods on ETTh1: corruption worsens WG-Loss by 1.93%
+(DLinear) and 2.26% (MLP), while WST-Loss changes by 0.08% and -0.01%, which is what Proposition 1
+would suggest.
+
+
+
+
+                                                         Page 3
+Figure 3. Test MSE with clean training labels (mean ± s.d.; small dots are individual seeds). Colour and marker shape both identify
+                                                             the loss.
+
+
+
+
+                                     Figure 4. Test MSE with 10% corrupted training labels.
+
+
+
+
+                                                              Page 4
+4.2 Training behaviour
+
+
+
+
+ Figure 1. Validation MSE per epoch (mean over seeds; epochs shown while at least 60% of seeds are still running). WG-Loss on
+                                              ETTh2 leaves the plotted range.
+
+Validation MSE of the baselines is non-monotone and triggers early stopping after about 6.5 epochs on
+average (best epoch about 2 on ETTh1 with DLinear), whereas under WST-Loss it decreases steadily and
+runs reached about 14.1 epochs. On ETTh1 with DLinear the validation ranking is the reverse of the test
+ranking (best validation MSE 0.6526 for MSE and 0.6521 for DistDF-style against 0.6723 for WST-Loss,
+while test MSE is 0.3901, 0.3906 and 0.3771), which reflects a distribution shift between the validation and
+test periods of ETTh1 and is the reason for the fixed-budget control below. Figure 2 shows each objective on
+its own scale; all converge smoothly, and the likelihood objectives are negative because of the log-
+determinant term.
+
+
+
+
+                                                           Page 5
+  Figure 2. Training objective per epoch, ETTh1 / DLinear / clean (mean and min–max over 5 seeds). Values are not comparable
+                                                         across panels.
+
+
+
+
+                           Figure 5. Learned degrees of freedom ν of WST-Loss (mean over seeds).
+
+The learned ν falls steadily from its initial value 10 and is still decreasing at the last epoch (final mean values
+between 2.4 and 3.9, lower bound 2.05), so it has not converged and a longer schedule could change it.
+Corrupted labels lower ν on ETTh1, as expected for heavier tails, but not consistently on ETTh2 (for the MLP
+it is higher: 3.8 against 3.5); runs also stop at different epochs, so we draw no conclusion about ν.
+
+
+
+
+                                                           Page 6
+4.3 Residual-correlation diagnostic and linear reference
+
+
+
+
+        Figure 6. Correlation of test residuals across the 96 forecast steps (average over channels), ETTh1 / DLinear / seed 0.
+
+Residuals of the MSE-trained model show strong banded correlation with a 24-step period (mean absolute
+off-diagonal correlation 0.21 on ETTh1 and 0.42 on ETTh2). Training with WST-Loss leaves the residuals of
+the forecaster essentially as correlated (0.22 and 0.44), and so do FreDF-style, Time-o1-style and DistDF-
+style training. The whitened residuals L⁻¹r are almost uncorrelated (0.02 and 0.02), but this follows from
+fitting Σ to those residuals and is not independent evidence of a better forecaster. The improvement we
+measure is therefore not explained by the forecaster producing less correlated errors.
+As a reference for the linear function class, the closed-form least-squares solution (DLinear is a re-
+parametrisation of a linear map, Proposition 2) reaches test MSE 0.3815 on ETTh1 and 0.3405 on ETTh2
+with clean labels (0.3833 and 0.3422 with corrupted labels). WST-Loss with DLinear is below this on both
+datasets (0.3771 and 0.2911). The early-stopped MSE-trained DLinear is above it on ETTh1 (0.3901) and
+below it on ETTh2 (0.3211), which is consistent with early stopping acting as a regulariser. Since least
+squares minimises training rather than test error, a robust loss can generalise better across the distribution shift
+between periods; this is consistent with, but does not prove, a robustness explanation.
+
+4.4 Ablation of the covariance structure
+To separate the effect of the Student-t likelihood from that of the learned covariance, we trained the same
+objective with an isotropic Σ = σ²I (one shared scale), a diagonal Σ (per-channel, per-step variances) and the
+full Σ. Table 3 gives test MSE under the main protocol (early stopping, 5 seeds); Table 4 under the fixed
+budget (15 epochs, 3 seeds).
+               Table 3. Student-t likelihood with different covariance structures (clean labels, early stopping, 5 seeds)
+
+ Loss                                    ETTh1 DLinear            ETTh1 MLP              ETTh2 DLinear              ETTh2 MLP
+
+ MSE                                     0.3901 ± 0.0029         0.3862 ± 0.0039          0.3211 ± 0.0246          0.3018 ± 0.0029
+
+ Student-t, isotropic Σ = σ²I            0.3811 ± 0.0019         0.3869 ± 0.0038          0.2953 ± 0.0007          0.2851 ± 0.0016
+
+ Student-t, diagonal Σ                   0.3814 ± 0.0018         0.3869 ± 0.0037          0.2955 ± 0.0003          0.2852 ± 0.0015
+
+ Student-t, full Σ (WST-Loss)            0.3771 ± 0.0001         0.3782 ± 0.0003          0.2911 ± 0.0001          0.2869 ± 0.0005
+                                Table 4. Same, fixed budget of 15 epochs and final-epoch model (3 seeds)
+
+ Loss                                    ETTh1 DLinear            ETTh1 MLP              ETTh2 DLinear              ETTh2 MLP
+
+ MSE                                     0.3852 ± 0.0015         0.3855 ± 0.0020          0.3276 ± 0.0239          0.3081 ± 0.0052
+
+ Student-t, isotropic Σ = σ²I            0.3814 ± 0.0016         0.3820 ± 0.0026          0.2965 ± 0.0009          0.2867 ± 0.0012
+
+ Student-t, diagonal Σ                   0.3816 ± 0.0016         0.3816 ± 0.0026          0.2980 ± 0.0009          0.2868 ± 0.0016
+
+ Student-t, full Σ (WST-Loss)            0.3773 ± 0.0001         0.3782 ± 0.0004          0.2911 ± 0.0001          0.2869 ± 0.0001
+On ETTh2 most of the gain over MSE is already obtained with a scalar-scale Student-t likelihood (DLinear
+0.3211 to 0.2953, MLP 0.3018 to 0.2851 in Table 3), which supports the robustness reading of Proposition 1.
+The full covariance adds about 1% on ETTh1 for both backbones and 1.8% on ETTh2 DLinear under equal
+                                                                Page 7
+budget (Table 4: 0.3814 to 0.3773, 0.3820 to 0.3782, 0.2965 to 0.2911), and nothing on ETTh2 MLP. Under
+the main protocol (ETTh1, DLinear) the isotropic and diagonal variants stop after about 6.6 epochs, whereas
+the full-covariance variant trains for about 14.6, so Table 4 is the cleaner comparison. With three seeds and
+differences of 1–2%, we regard the benefit of the full covariance as suggestive.
+
+4.5 Fixed-budget control
+Table 5 repeats the six-loss comparison with no early stopping: each model is trained for exactly 15 epochs
+and the final-epoch model is evaluated (3 seeds, no use of validation data for selection).
+                       Table 5. Test MSE under a fixed budget of 15 epochs (clean labels, 3 seeds)
+
+Loss                             ETTh1 DLinear            ETTh1 MLP              ETTh2 DLinear        ETTh2 MLP
+
+MSE (DF)                         0.3852 ± 0.0015         0.3855 ± 0.0020         0.3276 ± 0.0239     0.3081 ± 0.0052
+
+FreDF-style                      0.3817 ± 0.0012         0.3777 ± 0.0018         0.3115 ± 0.0155     0.2962 ± 0.0009
+
+Time-o1-style                    0.3824 ± 0.0012         0.3800 ± 0.0014         0.3146 ± 0.0173     0.2967 ± 0.0015
+
+DistDF-style                     0.3860 ± 0.0015         0.3887 ± 0.0023         0.3258 ± 0.0227     0.3103 ± 0.0054
+
+WG-Loss (ours)                   0.3778 ± 0.0003         0.3776 ± 0.0005        26.2317 ± 16.3376    1.7248 ± 1.2806
+
+WST-Loss (ours)                  0.3773 ± 0.0001         0.3782 ± 0.0004         0.2911 ± 0.0001     0.2869 ± 0.0001
+WST-Loss is lowest on three of four settings (ETTh1 DLinear, ETTh2 DLinear and MLP). On ETTh1 MLP,
+WG-Loss (0.3776), FreDF-style (0.3777) and WST-Loss (0.3782) are within 0.0006 of each other, which we
+treat as a tie. The advantage over the baselines is larger on ETTh2 than under early stopping (for example
+DLinear 0.2911 against 0.3115 for FreDF-style and 0.3276 for MSE), because the baselines are worse than
+under early stopping there (FreDF-style 0.3115 against about 0.297), which is consistent with overfitting.
+WG-Loss diverges on both ETTh2 settings (test MSE 26.2 ± 16.3 and 1.72 ± 1.28): the Gaussian objective
+with a learned covariance needs validation-based stopping, whereas no Student-t run diverged (116 runs in
+total, including ablations). We did not investigate whether a ridge or a floor on Σ would stabilise WG-Loss.
+
+5. Initial Evaluation
+5.1 What the evidence supports
+   ● WST-Loss improves test MSE over plain MSE in all eight settings (by 2.1% to 9.9%) and over our
+     FreDF-style baseline by 0.4% to 2.0%, with a much smaller seed-to-seed spread. The ordering also
+     holds when all losses are trained for the same number of epochs.
+   ● A Student-t likelihood is markedly more stable than the Gaussian one, which is consistent with the
+     bounded-influence property (Proposition 1).
+   ● A learned covariance adds a small further gain in three of four settings under equal budget (Table 4).
+
+5.2 What it does not support
+   ● It does not show that the loss improves forecasts by decorrelating their errors: residual correlation is
+     unchanged (Figure 6).
+   ● It does not show a robustness advantage specific to label corruption: the corruption protocol was too
+     mild, and the gain is present with clean labels.
+   ● It does not address conditional decorrelation (Phase I Gap 1): Σ is marginal over x and the Student-t law
+     is still a parametric assumption. No theorem beyond the elementary properties above has been proved.
+
+5.3 Threats to validity
+   ● Two datasets, one horizon and two small backbones; no transformer backbones, longer horizons or
+     larger datasets (ETTm1, Weather, Electricity).
+   ● Baselines are our simplified, untuned re-implementations; the DistDF-style result in particular should
+     not be taken as representative.
+
+
+
+                                                         Page 8
+   ● Validation and test periods of ETTh1 are shifted, so early stopping on validation MSE does not predict
+     test ordering there; fixed-budget results mitigate but do not remove this.
+   ● Seed variation is understated for DLinear (deterministic initialisation) and the very small spread of
+     WST-Loss (about 0.0001) reflects a smooth, well-conditioned objective rather than a precise estimate
+     of generalisation. Fixed-budget and ablation results use only 3 seeds in places.
+   ● The residual-correlation diagnostic uses seed 0 only, and overlapping stride-1 windows.
+
+5.4 Next steps for the remaining phases
+   ● Tune the baselines fairly (or use the authors’ code) and add iTransformer-type backbones, ETTm1,
+     Weather and Electricity, and horizons 192 to 720, with more seeds and significance tests.
+   ● Make the corruption experiment meaningful (heavier or input-side noise, several contamination levels)
+     to test Proposition 1 directly.
+   ● Stabilise the Gaussian variant (ridge or floor on Σ) and test low-rank-plus-diagonal or x-dependent Σ(x)
+     to approach the conditional case.
+   ● Develop the theory: conditions under which the learned-Σ Student-t objective is consistent under weak
+     dependence, and a numerical check of the Whittle remark.
+
+6. Reproducibility
+All code, raw per-run logs and tables are in the accompanying archive (phase2_code_and_results.zip). Main
+files: ettlib.py (data, backbones, all losses, training loop), run_experiments.py (main and corrupted-label
+runs), run_ablation.py, run_fixed.py and run_fixed_abl.py (controls), control_ols.py (linear reference),
+make_figs.py (figures and tables), report_data.py and build_report.js (this report). Every number in this
+report is read from results/*.json by report_data.py. The ETT CSV files are public
+(github.com/zhouhaoyi/ETDataset) and must be placed in data/. Software: JAX 0.12, optax 0.2.8, CPU only.
+
+References
+Zhou, H., Zhang, S., Peng, J., Zhang, S., Li, J., Xiong, H., & Zhang, W. (2021). Informer: Beyond efficient
+   transformer for long sequence time-series forecasting. Proceedings of the AAAI Conference on Artificial
+   Intelligence, 35(12), 11106–11115. (ETT datasets)
+Zeng, A., Chen, M., Zhang, L., & Xu, Q. (2023). Are transformers effective for time series forecasting? Proceedings
+   of the AAAI Conference on Artificial Intelligence, 37(9), 11121–11128. (DLinear)
+Wang, H., Pan, L., Shen, Y., Chen, Z., Yang, D., Yang, Y., Zhang, S., Liu, X., Li, H., & Tao, D. (2025). FreDF:
+   Learning to forecast in the frequency domain. ICLR 2025.
+Wang, H., Pan, L., Chen, Z., Chen, X., Dai, Q., Wang, L., Li, H., & Lin, Z. (2025). Time-o1: Time-series forecasting
+   needs transformed label alignment. NeurIPS 2025.
+Wang, H., Pan, L., Lu, Y., Chu, Z., Li, X., He, S., Chen, Z., Wen, Q., Li, H., & Lin, Z. (2026). DistDF: Time-series
+   forecasting needs joint-distribution Wasserstein alignment. ICLR 2026.
+
+
+
+
+                                                        Page 9
+

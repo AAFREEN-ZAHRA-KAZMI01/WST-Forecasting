@@ -1,0 +1,29 @@
+cff-version: 1.2.0
+message: "If you use this software or its results, please cite it as below."
+title: "Whitened Student-t Losses with Structured Horizon Covariance for Robust Multi-Step Time-Series Forecasting"
+type: software
+authors:
+  - family-names: Kazmi
+    given-names: Aafreen Zahra
+    affiliation: "FAST National University of Computer and Emerging Sciences (FAST-NUCES), Islamabad"
+  - name: "[Co-author 2]"
+  - name: "[Co-author 3]"
+date-released: 2026-11-22
+license: MIT
+keywords:
+  - time-series forecasting
+  - loss function
+  - Student-t likelihood
+  - covariance learning
+  - robust statistics
+preferred-citation:
+  type: report
+  title: "Whitened Student-t Losses with Structured Horizon Covariance for Robust Multi-Step Time-Series Forecasting"
+  authors:
+    - family-names: Kazmi
+      given-names: Aafreen Zahra
+    - name: "[Co-author 2]"
+    - name: "[Co-author 3]"
+  institution:
+    name: "FAST-NUCES Islamabad, Mathematical Foundations for AI"
+  year: 2026

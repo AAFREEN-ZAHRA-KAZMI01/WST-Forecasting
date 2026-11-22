@@ -1,0 +1,1 @@
+{"model": "iTransformer", "dataset": "ETTh2", "horizon": 720, "loss": "MSE", "mse": 0.4264196455478668, "mae": 0.4451325535774231, "seconds": 33, "script": "iTransformer_ETTh2.sh", "gpu": true}

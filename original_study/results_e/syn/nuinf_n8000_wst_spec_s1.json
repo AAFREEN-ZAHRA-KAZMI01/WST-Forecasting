@@ -1,0 +1,1 @@
+{"nu0": Infinity, "n": 8000, "loss": "wst_spec", "seed": 1, "test_mse": 0.0924524154663086, "oracle_mse": 0.09018888792092643, "epochs": 24, "sigma_rel_err": 0.5323403387525982, "corr_rel_err": 0.10872452965856484, "nu_hat": 5.219712257385254}

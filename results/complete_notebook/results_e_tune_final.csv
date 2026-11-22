@@ -1,0 +1,13 @@
+ds,model,method,loss,tag,test,seed
+ETTh1,dlinear,ar_t2,ar_t2,lrl0.001,0.380285649749268,0
+ETTh1,dlinear,distdf_off,distdf_off_a0.05,lrl0.003,0.3877289666287296,0
+ETTh1,dlinear,fredf_off,fredf_off_a0.2,lrl0.003,0.3837038689641308,0
+ETTh1,dlinear,timeo1_off,timeo1_off_a0.2,lrl0.003,0.38678676582069654,0
+ETTh1,dlinear,wst,wst,lrl0.001,0.3786990592038824,0
+ETTh1,dlinear,wst_spec,wst_spec,lrl0.003,0.3803816946753174,0
+ETTh1,dlinear,timeo1_off,timeo1_off_a0.2,lrl0.003,0.39123907305291955,1
+ETTh1,dlinear,wst_spec,wst_spec,lrl0.003,0.38094831924718947,1
+ETTh1,dlinear,wst,wst,lrl0.001,0.3790826565772741,1
+ETTh1,dlinear,fredf_off,fredf_off_a0.2,lrl0.003,0.3838238103252971,1
+ETTh1,dlinear,distdf_off,distdf_off_a0.05,lrl0.003,0.3912157443381583,1
+ETTh1,dlinear,ar_t2,ar_t2,lrl0.001,0.3808348148329967,1

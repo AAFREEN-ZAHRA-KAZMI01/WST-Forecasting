@@ -1,0 +1,170 @@
+{
+ "ETTh1_clean": [
+  {
+   "seed": 0,
+   "ols_test_mse": 0.3814801359456004,
+   "ols_test_mae": 0.39296679397671547,
+   "ridge_lambda": 0,
+   "ridge_test_mse": 0.3814801359456004,
+   "ridge_test_mae": 0.39296679397671547
+  },
+  {
+   "seed": 1,
+   "ols_test_mse": 0.3814801359456004,
+   "ols_test_mae": 0.39296679397671547,
+   "ridge_lambda": 0,
+   "ridge_test_mse": 0.3814801359456004,
+   "ridge_test_mae": 0.39296679397671547
+  },
+  {
+   "seed": 2,
+   "ols_test_mse": 0.3814801359456004,
+   "ols_test_mae": 0.39296679397671547,
+   "ridge_lambda": 0,
+   "ridge_test_mse": 0.3814801359456004,
+   "ridge_test_mae": 0.39296679397671547
+  },
+  {
+   "seed": 3,
+   "ols_test_mse": 0.3814801359456004,
+   "ols_test_mae": 0.39296679397671547,
+   "ridge_lambda": 0,
+   "ridge_test_mse": 0.3814801359456004,
+   "ridge_test_mae": 0.39296679397671547
+  },
+  {
+   "seed": 4,
+   "ols_test_mse": 0.3814801359456004,
+   "ols_test_mae": 0.39296679397671547,
+   "ridge_lambda": 0,
+   "ridge_test_mse": 0.3814801359456004,
+   "ridge_test_mae": 0.39296679397671547
+  }
+ ],
+ "ETTh1_contam": [
+  {
+   "seed": 0,
+   "ols_test_mse": 0.38339802551344354,
+   "ols_test_mae": 0.394857314883995,
+   "ridge_lambda": 1000.0,
+   "ridge_test_mse": 0.3825903279767953,
+   "ridge_test_mae": 0.39456919311223776
+  },
+  {
+   "seed": 1,
+   "ols_test_mse": 0.38324659076023276,
+   "ols_test_mae": 0.39462377315532227,
+   "ridge_lambda": 1000.0,
+   "ridge_test_mse": 0.3824095668639989,
+   "ridge_test_mae": 0.3943269288565846
+  },
+  {
+   "seed": 2,
+   "ols_test_mse": 0.38330223346644604,
+   "ols_test_mae": 0.3947887968499734,
+   "ridge_lambda": 1000.0,
+   "ridge_test_mse": 0.3825201262706737,
+   "ridge_test_mae": 0.3945314236608205
+  },
+  {
+   "seed": 3,
+   "ols_test_mse": 0.38327526138174023,
+   "ols_test_mae": 0.39462078089700237,
+   "ridge_lambda": 1000.0,
+   "ridge_test_mse": 0.3824735914388839,
+   "ridge_test_mae": 0.39434503516967584
+  },
+  {
+   "seed": 4,
+   "ols_test_mse": 0.38317869534673915,
+   "ols_test_mae": 0.39456903127393517,
+   "ridge_lambda": 1000.0,
+   "ridge_test_mse": 0.38238201457217424,
+   "ridge_test_mae": 0.3942974531989216
+  }
+ ],
+ "ETTh2_clean": [
+  {
+   "seed": 0,
+   "ols_test_mse": 0.34054357167213434,
+   "ols_test_mae": 0.3933642668609987,
+   "ridge_lambda": 1000.0,
+   "ridge_test_mse": 0.3403332610198514,
+   "ridge_test_mae": 0.39342956732275297
+  },
+  {
+   "seed": 1,
+   "ols_test_mse": 0.34054357167213434,
+   "ols_test_mae": 0.3933642668609987,
+   "ridge_lambda": 1000.0,
+   "ridge_test_mse": 0.3403332610198514,
+   "ridge_test_mae": 0.39342956732275297
+  },
+  {
+   "seed": 2,
+   "ols_test_mse": 0.34054357167213434,
+   "ols_test_mae": 0.3933642668609987,
+   "ridge_lambda": 1000.0,
+   "ridge_test_mse": 0.3403332610198514,
+   "ridge_test_mae": 0.39342956732275297
+  },
+  {
+   "seed": 3,
+   "ols_test_mse": 0.34054357167213434,
+   "ols_test_mae": 0.3933642668609987,
+   "ridge_lambda": 1000.0,
+   "ridge_test_mse": 0.3403332610198514,
+   "ridge_test_mae": 0.39342956732275297
+  },
+  {
+   "seed": 4,
+   "ols_test_mse": 0.34054357167213434,
+   "ols_test_mae": 0.3933642668609987,
+   "ridge_lambda": 1000.0,
+   "ridge_test_mse": 0.3403332610198514,
+   "ridge_test_mae": 0.39342956732275297
+  }
+ ],
+ "ETTh2_contam": [
+  {
+   "seed": 0,
+   "ols_test_mse": 0.34261115574362583,
+   "ols_test_mae": 0.39482585315549784,
+   "ridge_lambda": 1000.0,
+   "ridge_test_mse": 0.34170988549342707,
+   "ridge_test_mae": 0.39442102230536596
+  },
+  {
+   "seed": 1,
+   "ols_test_mse": 0.3419213120068756,
+   "ols_test_mae": 0.3943353958054942,
+   "ridge_lambda": 1000.0,
+   "ridge_test_mse": 0.34102053355568673,
+   "ridge_test_mae": 0.39392953744444464
+  },
+  {
+   "seed": 2,
+   "ols_test_mse": 0.3416590230313307,
+   "ols_test_mae": 0.39407966913964787,
+   "ridge_lambda": 1000.0,
+   "ridge_test_mse": 0.34079203273930464,
+   "ridge_test_mae": 0.39369535983093085
+  },
+  {
+   "seed": 3,
+   "ols_test_mse": 0.3428337245627867,
+   "ols_test_mae": 0.39500684298435434,
+   "ridge_lambda": 1000.0,
+   "ridge_test_mse": 0.341918417093842,
+   "ridge_test_mae": 0.39458700689083853
+  },
+  {
+   "seed": 4,
+   "ols_test_mse": 0.3419670873863175,
+   "ols_test_mae": 0.3942954706153233,
+   "ridge_lambda": 1000.0,
+   "ridge_test_mse": 0.34106874913787066,
+   "ridge_test_mae": 0.393881891866221
+  }
+ ]
+}

@@ -1,0 +1,8 @@
+# Notebook F / tslib/: install Time-Series-Library's own requirements on top of these
+torch>=2.1
+einops
+huggingface_hub>=0.23
+pandas
+scikit-learn
+matplotlib
+# then: git clone https://github.com/thuml/Time-Series-Library && pip install -r Time-Series-Library/requirements.txt

@@ -1,0 +1,62 @@
+[
+ {
+  "loss": "mse",
+  "ms_per_step": 0.335,
+  "loss_params_per_channel": 0
+ },
+ {
+  "loss": "fredf_off",
+  "ms_per_step": 0.389,
+  "loss_params_per_channel": 0
+ },
+ {
+  "loss": "timeo1_off",
+  "ms_per_step": 0.352,
+  "loss_params_per_channel": 0
+ },
+ {
+  "loss": "distdf_off",
+  "ms_per_step": 0.386,
+  "loss_params_per_channel": 0
+ },
+ {
+  "loss": "wgauss",
+  "ms_per_step": 0.552,
+  "loss_params_per_channel": 9312
+ },
+ {
+  "loss": "wst",
+  "ms_per_step": 0.563,
+  "loss_params_per_channel": 9312
+ },
+ {
+  "loss": "wst_spec",
+  "ms_per_step": 0.427,
+  "loss_params_per_channel": 49
+ },
+ {
+  "loss": "ar_t2",
+  "ms_per_step": 0.539,
+  "loss_params_per_channel": 3
+ },
+ {
+  "loss": "ar_t",
+  "ms_per_step": 0.753,
+  "loss_params_per_channel": 9
+ },
+ {
+  "loss": "wst_sar",
+  "ms_per_step": 2.925,
+  "loss_params_per_channel": 4
+ },
+ {
+  "loss": "ps",
+  "ms_per_step": 0.344,
+  "loss_params_per_channel": 0
+ },
+ {
+  "loss": "dbloss",
+  "ms_per_step": 0.328,
+  "loss_params_per_channel": 0
+ }
+]

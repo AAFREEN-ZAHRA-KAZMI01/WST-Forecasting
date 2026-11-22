@@ -1,0 +1,1 @@
+{"model": "PatchTST", "dataset": "ETTm1", "horizon": 336, "loss": "WST_AR_WC", "mse": 0.4039877653121948, "mae": 0.4114171266555786, "seconds": 419, "script": "PatchTST_ETTm1.sh", "gpu": true}

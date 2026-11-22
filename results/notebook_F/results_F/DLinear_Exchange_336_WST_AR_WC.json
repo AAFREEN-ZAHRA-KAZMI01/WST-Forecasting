@@ -1,0 +1,1 @@
+{"model": "DLinear", "dataset": "Exchange", "horizon": 336, "loss": "WST_AR_WC", "mse": 0.26836907863616943, "mae": 0.3887634575366974, "seconds": 25, "script": "DLinear_ETTh1.sh (adapted from ETTh1)", "gpu": true}

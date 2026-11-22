@@ -1,0 +1,9 @@
+method,vs,mean_pct,cells_better,seeds_better,wilcoxon_p,best_cell,worst_cell
+ARST p=2,MSE,-5.981,8/9,24/27,0.0,-21.13,1.6
+ARST p=2,FreDF-style,-2.937,8/9,23/27,0.0014,-14.17,2.82
+ARST p=2,WST v1,-0.398,5/9,14/27,0.2386,-2.01,0.6
+Spectral-WST,MSE,-6.854,9/9,27/27,0.0,-22.89,-1.12
+Spectral-WST,FreDF-style,-3.845,8/9,24/27,0.0,-16.08,0.07
+Spectral-WST,WST v1,-1.333,5/9,15/27,0.0162,-4.85,1.21
+WST v1,MSE,-5.599,8/9,24/27,0.0,-20.85,1.89
+WST v1,FreDF-style,-2.541,6/9,19/27,0.0362,-13.87,3.11

@@ -1,0 +1,1 @@
+{"model": "DLinear", "dataset": "ETTh1", "horizon": 192, "loss": "FREDF", "mse": 0.4441704750061035, "mae": 0.4375673532485962, "seconds": 36, "script": "DLinear_ETTh1.sh", "gpu": true}

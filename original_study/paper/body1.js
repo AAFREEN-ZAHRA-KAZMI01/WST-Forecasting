@@ -1,0 +1,72 @@
+const nm = s => String(s).replace('ARST p=2, ν ≥ 10', 'WST-AR(2), ν ≥ 10').replace('ARST p=2 + 1.0·MSE', 'WST-AR(2) + 1.0·MSE').replace('ARST p=2 + 0.3·MSE', 'WST-AR(2) + 0.3·MSE')
+  .replace('ARST p=8 (ours, v3)', 'WST-AR(8)').replace('ARST p=8', 'WST-AR(8)').replace('ARST p=2', 'WST-AR(2)').replace('Spectral-WST (ours, v2)', 'WST-S').replace('Spectral-WST', 'WST-S')
+  .replace('WST (ours, v1)', 'WST').replace('WST v1', 'WST').replace('FreDF-style', 'FreDF').replace('wst_base', 'WST').replace('wst_spec', 'WST-S').replace('ar_t2', 'WST-AR(2)');
+const c = [];
+const title = (t) => new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 0, after: 120, line: 300 }, children: [new TextRun({ text: t, bold: true, size: 36, font: FONT })] });
+const centre = (t, o = {}) => new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: o.after ?? 40 }, children: runs(t, { size: o.size || 22, italics: o.italics }) });
+const NUM = t => t;
+// ------------------------------------------------------------------ title block
+c.push(title('Whitened Student-t Losses for Multi-Step Time-Series Forecasting: Learned Covariance Structure with Robustness Guarantees'));
+c.push(centre('Aafreen Zahra Kazmi, [Co-author 2], [Co-author 3]', { size: 24, after: 40 }));
+c.push(centre('Department of Artificial Intelligence, FAST National University of Computer and Emerging Sciences (FAST-NUCES), MAI-1B', { size: 20, after: 20 }));
+c.push(centre('Course project: Mathematical Foundations for AI  |  Initial version (v0.1), November 2026  |  Not peer reviewed', { size: 20, after: 200 }));
+// ------------------------------------------------------------------ abstract
+c.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 60 }, children: [new TextRun({ text: 'Abstract', bold: true, size: 24, font: FONT })] }));
+c.push(new Paragraph({ alignment: AlignmentType.JUSTIFIED, indent: { left: 500, right: 500 }, spacing: { after: 100, line: 252 }, children: runs(
+  'Multi-step forecasting models are usually trained with the mean squared error (MSE), which is the Gaussian maximum-likelihood loss only if the H forecast errors are independent and equally scaled. Real forecast residuals are strongly autocorrelated and heavy-tailed. We study a family of training losses that learns the covariance of the forecast-error vector and replaces the Gaussian by a multivariate Student-t likelihood. The family has three members with increasing structure: WST (full Cholesky factor), WST-S (circulant, spectral eigenvalues) and WST-AR(p) (a stationary AR(p) process parameterised by partial autocorrelations, with only p + 1 parameters). We prove that the loss is the exact Student-t negative log-likelihood with the Gaussian loss as its limit, that label outliers have bounded and redescending influence, that the AR whitening is the exact inverse Cholesky factor of the AR(p) covariance, and we quantify the parameter cost of the covariance model. On ETTh1 and ETTh2 with DLinear and MLP backbones, five seeds, and clean and label-contaminated training, the Student-t family lowers test MSE by about 5 % compared with MSE in all 40 paired comparisons and by 1.1–1.7 % compared with a FreDF-style loss; the gain grows with the horizon on ETTh2 (up to 14 % at H = 336). An AR(2) covariance with three parameters per channel matches the full covariance with 4,656. The approach is not universal: on ETTm1 the full-covariance and AR variants are worse than MSE, while the spectral variant and a validation-based choice among the three members are not. All baselines are our own simplified re-implementations, and novelty relative to the literature has not been formally verified.', { size: 20 }) }));
+c.push(new Paragraph({ alignment: AlignmentType.LEFT, indent: { left: 500, right: 500 }, spacing: { after: 160 }, children: runs('**Keywords:** time-series forecasting; loss function design; Student-t likelihood; learned covariance; robust statistics; Whittle likelihood; autoregressive errors.', { size: 20 }) }));
+
+// ------------------------------------------------------------------ 1 Introduction
+c.push(H1('1  Introduction'));
+c.push(P('Deep forecasting models map a window of past observations to the next H values, and almost all of them are trained with the mean squared error. MSE treats the H outputs as independent, identically scaled Gaussian errors. Two properties of real forecast residuals contradict this assumption. First, errors at neighbouring horizons are strongly correlated: on ETTh1 the mean absolute off-diagonal correlation of the residuals of a trained DLinear model is 0.21, and on ETTh2 it is 0.42 (Section 6.6). A loss that adds H squared errors counts the same information many times and ignores the dependence structure. Second, the residuals are heavy-tailed (excess kurtosis around 7–9), so a few windows with large errors dominate the gradient of an MSE objective.'));
+c.push(P('A recent line of work therefore changes the training objective rather than the network. FreDF [3] aligns forecasts and labels in the Fourier domain, Time-o1 [4] aligns them along orthogonal label components, DistDF [5] aligns joint distributions with a Wasserstein-type discrepancy, and Quadratic Direct Forecast [6] learns a weighting matrix for the multi-step errors. These objectives are mostly motivated empirically, or they treat the dependence among errors without addressing outliers.'));
+c.push(P('We take the statistical view seriously. If the horizon residual r ∈ ℝᴴ is modelled by a multivariate Student-t distribution with a learned scale matrix Σ, then training with the corresponding negative log-likelihood simultaneously whitens the residual (handling correlation) and down-weights large errors (handling heavy tails), and both effects have closed-form, provable properties. The difficulty is the covariance model: a full Σ has H(H + 1)/2 = 4,656 parameters per channel for H = 96. We therefore study three parameterisations of Σ with decreasing numbers of parameters.'));
+c.push(P('**Contributions.**', { after: 40, keepNext: true }));
+c.push(BUL('**A family of whitened Student-t (WST) losses** for multi-step forecasting with a learned horizon covariance and learned degrees of freedom: WST (full Cholesky factor), WST-S (spectral/circulant, 49 parameters) and WST-AR(p) (stationary AR(p) via partial autocorrelations, p + 1 parameters).'));
+c.push(BUL('**Theory** (Section 5, proofs in Appendix A): the loss is the exact Student-t likelihood and converges to the Gaussian loss as ν → ∞; label outliers have bounded and, for gross outliers, vanishing influence on the learned predictor, with an explicit first-order bias formula; the learned scale is Fisher-consistent and each step is a reweighted least-squares majorisation; the AR(p) whitening is the exact inverse Cholesky factor of the AR(p) covariance; and the statistical cost of the covariance model follows a d/(2n) law.'));
+c.push(BUL('**An empirical study with paired seeds** against MSE and three recent alignment losses on ETTh1/ETTh2, with ablations, a fixed-training-budget control, longer horizons (192 and 336), and a documented failure case (ETTm1), together with a simple remedy: choosing among the three covariance models by validation MSE.'));
+c.push(BUL('**An open implementation** in JAX with Colab notebooks that reproduce the baselines and the new variants.'));
+c.push(P('We state the limits of the evidence plainly in Section 7: two datasets in the main study, two backbones, our own simplified re-implementations of the baselines, and no formal novelty search beyond the works cited in Section 2.'));
+
+// ------------------------------------------------------------------ 2 Related work
+c.push(H1('2  Related Work'));
+c.push(P('{i:Training objectives for forecasting.} FreDF [3] replaces or augments the time-domain loss with an ℓ₁ loss on the Fourier transform of forecast and label; Time-o1 [4] projects labels onto the leading principal components of the label sequences and aligns the forecast there; DistDF [5] minimises a Bures–Wasserstein bound on the divergence between the joint distribution of history and forecast and that of history and label. Quadratic Direct Forecast (QDF) [6] learns a positive-definite weight matrix, parameterised by a Cholesky factor with softplus diagonal, for the multi-step error, using a bilevel training scheme. Our WST family is closest to QDF: both learn the horizon covariance, but we use the full likelihood (including the log-determinant, Section 5), a Student-t instead of a Gaussian, and structured covariance models with a handful of parameters.'));
+c.push(P('{i:Autocorrelated errors.} Correcting for autocorrelated errors is classical in econometrics (Cochrane–Orcutt [9], Prais–Winsten [10]). In neural time-series models, Sun et al. [8] learn an AR(1) coefficient jointly with the network for one-step forecasting under Gaussian errors, and Zheng and Sun [7] model correlated errors in multivariate probabilistic forecasts with a Gaussian low-rank-plus-diagonal covariance. We differ in the horizon-wise multi-step setting, the AR(p) order with an unconstrained partial-autocorrelation parameterisation [19, 20], the exact initial-value likelihood, and the Student-t error model.'));
+c.push(P('{i:Robust losses.} Huber [11] introduced bounded-influence estimation, and the multivariate t distribution is a standard robust model with an EM interpretation and a characteristic fixed-point equation for the scale matrix [12, 13]. Influence functions and gross-error sensitivity are treated in [14]. We use these tools to analyse a loss whose scale matrix is learned jointly with a neural predictor.'));
+c.push(P('{i:Spectral likelihoods.} For stationary processes, the Gaussian likelihood is approximated by the Whittle likelihood [15], whose relation to the exact likelihood is analysed in [16]. Our WST-S variant uses the Whittle form (a circulant covariance with learned eigenvalues) inside a Student-t loss; to our knowledge, per-frequency learned scales have not been used in this way for training forecasting networks, but we have not exhaustively searched the literature.'));
+
+// ------------------------------------------------------------------ 3 Problem setting
+c.push(H1('3  Problem Setting and Notation'));
+c.push(P('A multivariate series with C channels is observed up to time t. A forecasting model f_β maps the last L = 96 observations of one channel to a forecast ŷ ∈ ℝᴴ of its next H values (channel-independent forecasting, as in [1]); parameters β are shared across channels. The residual is r = y − ŷ. The standard objective is'));
+c.push(eqn('e1', 1));
+c.push(P('which equals, up to constants, the negative log-likelihood of r under N(0, σ²I). Throughout, Σ ≻ 0 denotes a scale matrix, L its lower-triangular Cholesky factor with positive diagonal, δ = rᵀΣ⁻¹r = ‖z‖² the squared Mahalanobis norm, and ν > 2 the degrees of freedom (so the covariance ν/(ν − 2)·Σ exists). Each channel c has its own covariance parameters, which are trained jointly with β and discarded after training; only β is used at test time.'));
+
+// ------------------------------------------------------------------ 4 Method
+c.push(H1('4  Method'));
+c.push(H2('4.1  The whitened Student-t loss'));
+c.push(P('Let Σ = LLᵀ and z = L⁻¹r:'));
+c.push(eqn('e2', 2));
+c.push(P('Whitening decorrelates r if r ~ (0, Σ). The Gaussian version of the loss is the negative log-likelihood'));
+c.push(eqn('e3', 3));
+c.push(P('and the proposed Student-t version, with learned ν = 2.05 + softplus(η), is'));
+c.push(eqn('e4', 4));
+c.push(P('(the constant (H/2) log π is dropped). Theorem 1 shows that (4) is the exact negative log-likelihood of a multivariate t distribution and that (3) is its limit for ν → ∞. We call (4) with a free lower-triangular L the **WST loss**; with a free diagonal or a scalar L it is used only in the ablation (Section 6.3). The WG loss denotes (3).'));
+c.push(H2('4.2  Spectral covariance (WST-S)'));
+c.push(P('If the residual process is approximately stationary, its covariance is nearly circulant and is diagonalised by the discrete Fourier transform. With R the orthonormal real FFT of r and learned eigenvalues λ_k = softplus(θ_k) + 10⁻², k = 0, …, H/2,'));
+c.push(eqn('e5', 5));
+c.push(P('where w_k = 2 except w₀ = w_{H/2} = 1. The model has H/2 + 1 = 49 parameters per channel, and whitening is an element-wise division in frequency space. The expressions are inserted into the Student-t loss (4) in place of ‖z‖² and Σ log L_ii. The circulant model assumes wrap-around correlation and is therefore an approximation for a window of H = 96 steps (Section 5.4).'));
+c.push(H2('4.3  Autoregressive covariance (WST-AR(p))'));
+c.push(P('Model the residual as a zero-mean stationary AR(p) process with marginal variance v₀ and partial autocorrelations κ_j = 0.999·tanh(θ_j), j = 1, …, p. The Durbin–Levinson recursions [17, 18] give predictors φ^(m) and prediction variances v_m:'));
+c.push(eqn('e6', 6));
+c.push(P('With m_t = min(t − 1, p), the normalised innovations and the log-determinant are'));
+c.push(eqn('e7', 7));
+c.push(P('and the loss is (4) with these z and log-determinant. Because every κ ∈ (−1, 1)ᵖ corresponds to exactly one stationary AR(p) process [19, 20], the tanh map needs no constraints. The whitening matrix L⁻¹ is banded with bandwidth p, so Σ⁻¹ is a p-banded matrix. Each channel has p + 1 parameters (κ₁, …, κ_p, v₀).'));
+c.push(H2('4.4  Parameter counts and training'));
+c.push(table([2900, 2000, 2000, CW - 6900], ['Covariance model', 'Parameters / channel', 'H = 96', 'Whitening cost'], [
+  ['Full Cholesky (WST)', 'H(H + 1)/2', '4,656', 'O(H²) triangular solve'],
+  ['Circulant (WST-S)', 'H/2 + 1', '49', 'O(H log H) FFT'],
+  ['AR(p) (WST-AR(p))', 'p + 1', '3 (p = 2), 9 (p = 8)', 'O(pH) filter'],
+  ['Diagonal / scalar (ablation)', 'H / 1', '96 / 1', 'O(H)'],
+], { size: 18 }));
+c.push(CAP('Table 1. Covariance models. Our reference implementation uses a dense H × H whitening matrix for all models, so the listed costs are those of a specialised implementation, not of ours.'));
+c.push(P('The loss parameters (Cholesky entries, eigenvalues, κ, v₀, η) are initialised so that Σ = I and ν ≈ 10, and are trained with Adam [22] jointly with the network. The parameters have a learning rate of 3·10⁻³ and the network 10⁻³; none of these values is tuned per model or dataset. The order p = 8 for WST-AR was fixed before the experiments; p = 2, 4 and 16 are ablations.'));

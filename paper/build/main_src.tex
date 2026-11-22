@@ -1,0 +1,1166 @@
+\documentclass[journal]{IEEEtran}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{cite}
+\usepackage{url}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage{morefloats}
+\usepackage{placeins}
+\renewcommand{\topfraction}{0.92}\renewcommand{\bottomfraction}{0.6}\renewcommand{\textfraction}{0.06}\renewcommand{\floatpagefraction}{0.75}
+\renewcommand{\dbltopfraction}{0.92}\renewcommand{\dblfloatpagefraction}{0.75}\setcounter{topnumber}{4}\setcounter{bottomnumber}{2}\setcounter{totalnumber}{6}\setcounter{dbltopnumber}{3}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+\newtheorem{lemma}{Lemma}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\T}{\top}
+\renewcommand{\arraystretch}{1.12}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\hyphenation{Student-t multi-step fore-cast-ing}
+
+\raggedbottom
+\begin{document}
+
+\title{Whitened Student-$t$ Losses with Structured Horizon Covariance for Robust Multi-Step Time-Series Forecasting}
+
+\author{Aafreen~Zahra~Kazmi,~[Co-author~2],~and~[Co-author~3]%
+\thanks{The authors are with the Department of Artificial Intelligence, FAST National University of Computer and Emerging Sciences (FAST-NUCES), Islamabad, Pakistan (course project, Mathematical Foundations for AI, MAI-1B). Corresponding author: A.~Z.~Kazmi, e-mail: [email].}}
+
+\markboth{Mathematical Foundations for AI --- Research Project, FAST-NUCES, November 2026}{Kazmi \MakeLowercase{\textit{et al.}}: Whitened Student-$t$ Losses for Multi-Step Forecasting}
+
+\maketitle
+
+\begin{abstract}
+Deep multi-step forecasters are almost always trained with the mean squared error (MSE), which is the maximum-likelihood objective only when the $H$ forecast errors are independent, equally scaled and Gaussian. Real forecast residuals are strongly autocorrelated and heavy-tailed. Recent losses (FreDF, Time-o1, DistDF) decorrelate the labels with a fixed or data-derived transform, but they are not likelihoods and offer no protection against outlying training labels. We propose the whitened Student-$t$ (WST) loss family: the exact negative log-likelihood of a multivariate Student-$t$ error model whose horizon covariance and degrees of freedom are learned jointly with the forecaster. Three covariance structures are studied: a full Cholesky factor, a spectral (circulant) model, and a stationary AR($p$) model parameterised by partial autocorrelations, which needs only $p+1$ parameters per channel. We prove that the loss has bounded, redescending influence and that the AR whitening is exact, and we pair it with a two-epoch MSE warm start and cool-down that keeps model selection aligned with the MSE metric. Against faithful ports of the official base-paper losses (140 paired runs), WST-AR(2) lowers test MSE by 5.06\,\% relative to MSE, 2.94\,\% relative to Time-o1 and 5.02\,\% relative to DistDF (20/20 pairs each) and matches FreDF. On a 480-run benchmark of eight datasets, two backbones and ten losses, including PS loss and DBLoss, WST-AR(2) with warm start and cool-down has the best average rank with and without RevIN (Friedman $p\le1.2\times10^{-5}$). With the official Time-Series-Library scripts of iTransformer, PatchTST, TimeMixer and DLinear (84 settings, horizons up to 720) it again ranks first (average rank 1.87 among four losses), improving on MSE by 2.87\,\% (55/84 settings, $p<0.001$) and on FreDF by 2.47\,\% (57/84, $p<0.001$); on PatchTST, whose official settings are tuned for MSE, the MSE loss remains best. Under 30\% Cauchy label contamination WST-AR(2) is 11.3\% better than FreDF and 59.8\% better than MSE, and it gives the lowest CRPS. A 500-run ablation attributes the gain first to the heavy-tailed likelihood and second to the correlated covariance; a seasonal extension does not help.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Time-series forecasting, loss function, Student-$t$ likelihood, covariance learning, robust statistics, autoregressive errors.
+\end{IEEEkeywords}
+
+%=====================================================================
+\section{Introduction}
+\IEEEPARstart{L}{ong}-horizon forecasting of energy load, transformer temperature, traffic or exchange rates is commonly solved with direct multi-step (DF) models that map a window of $L$ past values to the next $H$ values in one shot \cite{zeng2023dlinear,nie2023patchtst,liu2024itransformer}. Whatever the architecture, the training objective is nearly always the MSE. From a statistical point of view the MSE is the negative log-likelihood of an isotropic Gaussian error vector $\varepsilon\sim\mathcal N(0,\sigma^2 I_H)$. Two properties of real residuals violate this assumption. First, errors at neighbouring horizon steps are strongly correlated: for a DLinear model trained with MSE, the mean absolute off-diagonal correlation of the test residuals is 0.21 on ETTh1 and 0.42 on ETTh2, and the lag-1 correlation exceeds 0.81 (Appendix~\ref{app:mech}). Second, the residuals are heavy-tailed; on the ETTh2 training split their excess kurtosis is about 18. Under these conditions the MSE counts correlated errors repeatedly and lets a few anomalous windows dominate the gradient.
+
+A recent line of work therefore modifies the training objective rather than the network. FreDF \cite{wang2025fredf} shows that DF training with MSE is biased when labels are autocorrelated and aligns forecasts and labels in the Fourier domain; Time-o1 \cite{wang2025timeo1} replaces the Fourier basis by principal components of the labels; DistDF \cite{wang2026distdf} aligns joint distributions with a Wasserstein bound; and QDF \cite{wang2026qdf} learns a weighting matrix for the quadratic multi-step loss. These objectives treat correlation but not heavy tails, they are not normalised likelihoods (so they cannot learn the scale of the errors or provide a predictive distribution), and their mixing weights must be tuned per dataset.
+
+A closer look at these objectives reveals what is still missing. None of them models the dependence among the $H$ horizon errors with a covariance that is learned from the errors themselves, none uses a heavy-tailed likelihood that limits the influence of outlying labels, and none keeps the number of additional parameters small enough to be estimated reliably. The aim of this work is to close this gap with a single training loss that does all three at once, that requires no mixing weight, and whose behaviour can be proved rather than only observed. Section~\ref{sec:gaps} states the research gaps and the objectives of the study in detail.
+
+To this end we propose the whitened Student-$t$ (WST) loss, the exact negative log-likelihood of a multivariate Student-$t$ model of the horizon residual whose covariance and degrees of freedom are learned together with the forecaster. Its contributions are fourfold. First, we introduce the WST family with three covariance structures (full Cholesky, spectral, and an AR($p$) model with only $p+1$ parameters per channel). Second, we prove that the loss is an exact likelihood with the MSE as a limiting case, that its influence function is bounded and redescending, and that the AR whitening is exact. Third, we identify why a likelihood loss can hurt when the metric is the MSE and errors are close to a unit root, and remove the problem with a simple MSE warm-start and cool-down protocol. Fourth, we evaluate the loss against faithful ports of the official FreDF, Time-o1 and DistDF losses with paired seeds, fair tuning, label contamination, probabilistic scores and two ablation studies, on an eight-dataset benchmark that adds PS loss and DBLoss, and with four state-of-the-art backbones trained by the official Time-Series-Library scripts; we report its failure cases openly.
+
+Section~\ref{sec:related} reviews related work, Section~\ref{sec:method} presents the method and its theory, Section~\ref{sec:setup} the experimental setup, Section~\ref{sec:results} the results, Section~\ref{sec:base} the comparison with the base papers, Section~\ref{sec:ablation} the ablation study, and Sections~\ref{sec:discussion}--\ref{sec:conclusion} the discussion and conclusion.
+
+%=====================================================================
+\section{Related Work}\label{sec:related}
+\subsection{Training objectives for direct multi-step forecasting}
+Most forecasting progress has come from architectures: Transformers with sparse, decomposed or frequency-enhanced attention \cite{zhou2021informer,wu2021autoformer,zhou2022fedformer,piao2024fredformer}, patch- and variate-token models \cite{nie2023patchtst,liu2024itransformer}, multi-periodic and multi-scale mixers \cite{wu2023timesnet,wang2024timemixer}, and linear models that match them \cite{zeng2023dlinear}. Objective design has received attention only recently. One theme modifies \emph{where} the error is measured: FreDF \cite{wang2025fredf} uses the Fourier domain, Time-o1 \cite{wang2025timeo1} a PCA basis of the labels, and DistDF \cite{wang2026distdf} the joint distribution of history and forecast. A second theme modifies \emph{which structure} is matched: PS loss \cite{kudrat2025psloss} matches patch-wise correlation, mean and variance; DBLoss \cite{qiu2025dbloss} decomposes series into trend and seasonal parts; Attri-Loss \cite{liao2026attri} learns attributes; InfoGeo \cite{fang2026infogeo} uses information-geometric divergences. A third theme \emph{learns} the loss: RI-Loss \cite{wang2026riloss} learns a residual-informed weighting and QDF \cite{wang2026qdf} a positive-definite weight matrix through bilevel optimisation. These methods improve accuracy, but none is a normalised likelihood with heavy tails, so none provides bounded influence of outlying labels or a calibrated predictive distribution.
+
+\subsection{Correlated forecast errors}
+Correcting regression models for autocorrelated errors is a classical idea in econometrics. In deep learning, Sun \emph{et al.} \cite{sun2021autocorrelated} learn an AR(1) error coefficient for one-step forecasters, and Zheng \emph{et al.} model error correlation across time in probabilistic models with low-rank \cite{zheng2024correlated} or kernel \cite{zheng2024betterbatch} covariances. All assume Gaussian errors and target one-step or probabilistic models rather than multi-step point forecasters.
+
+\subsection{Robust and heavy-tailed likelihoods}
+Heavy-tailed likelihoods have recently been used in deep forecasting to model volatile targets: Michanków \cite{michankow2025} trains networks with a Student-$t$ negative log-likelihood for one-step financial returns, and DeepLévy \cite{yang2026deeplevy} learns heavy-tailed $\alpha$-stable predictive distributions; RI-Loss \cite{wang2026riloss} learns a residual-informed weighting. These works target univariate or one-step uncertainty. The use of a multivariate Student-$t$ likelihood with a learned covariance over the forecast horizon as the training loss of point forecasters has not, to our knowledge, been studied; its bounded-influence and reweighting properties are derived in Section~\ref{sec:theory}.
+
+\subsection{Spectral and autoregressive likelihoods}
+For stationary processes the Gaussian likelihood is approximated in the frequency domain by the Whittle likelihood, which Whittle Networks \cite{yu2021whittle} use as a deep likelihood model for time series; we use its circulant form inside a Student-$t$ loss (WST-S). Frequency-domain modelling is also central to FEDformer \cite{zhou2022fedformer} and Fredformer \cite{piao2024fredformer}. The AR variant relies on the Durbin--Levinson recursion and on the partial-autocorrelation parameterisation of stationary AR models, which maps unconstrained parameters to the stationary region \cite{heaps2023stationarity}.
+
+\subsection{The base-paper objectives in a common notation}\label{sec:baseformulas}
+Because the proposed loss is built directly on the three base papers, their objectives are restated here in one notation, together with the assumption each one makes. Let $e=\hat y-y=-r\in\R^H$ be the forecast error of one channel and $\alpha\in[0,1]$ a mixing weight.
+
+We begin with FreDF \cite{wang2025fredf}, which first shows that, for autocorrelated labels, the DF objective $\frac1H\|e\|^2$ differs from the label-sequence negative log-likelihood (its bias theorem). Since the DFT asymptotically decorrelates a stationary process, it adds an $\ell_1$ loss on the Fourier coefficients:
+\begin{equation}\label{eq:fredf}
+\begin{aligned}
+\mathcal L_{\text{FreDF}}=\;&(1-\alpha)\,\tfrac1H\|e\|_2^2\\
+&+\alpha\,\tfrac1{H/2+1}\textstyle\sum_{k=0}^{H/2}\big|\mathcal F_k(\hat y)-\mathcal F_k(y)\big|,
+\end{aligned}
+\end{equation}
+with $\mathcal F_k$ the $k$-th rFFT coefficient (official setting $\alpha=0.8$). Its main assumptions and limits are the following: the Fourier basis is fixed; all frequencies receive the \emph{same} scale although their error variances differ by orders of magnitude; the $\ell_1$ term corresponds to an implicit Laplace model with unit scale, so no variance is learned; and the decorrelation is exact only for circulant covariances (asymptotically for $H\to\infty$).
+
+Time-o1 \cite{wang2025timeo1} generalises the bias result to an arbitrary label covariance and replaces the DFT by the principal components of the standardised training labels. With $\sigma\in\R^H$ the per-step label standard deviation and $V_K\in\R^{K\times H}$ the top-$K$ principal directions,
+\begin{equation}\label{eq:timeo1}
+\mathcal L_{\text{Time-o1}}=(1-\alpha)\,\tfrac1H\|e\|_2^2+\alpha\,\tfrac1K\big\|V_K\,(e\oslash\sigma)\big\|_1 .
+\end{equation}
+Its main assumptions and limits are the following: $V_K$ is estimated once from the \emph{labels}, not from the forecast \emph{errors} whose correlation is the actual problem; the components are rotated but not rescaled by their eigenvalues, so the transform decorrelates without whitening; and $V_K$, $K$ and $\alpha$ are fixed or tuned rather than learned.
+
+DistDF \cite{wang2026distdf} goes one step further and argues that the conditional distribution of labels given history is what should be matched, and bounds its discrepancy by a joint-distribution Wasserstein distance. Over a mini-batch, with $u_s=[x;\hat y]$ and $u_t=[x;y]$, batch means $\mu_s,\mu_t$ and covariances $C_s,C_t$ (plus a ridge), the official upper bound is
+\begin{equation}\label{eq:distdf}
+\begin{aligned}
+W^2&=w_\mu\|\mu_s-\mu_t\|^2+w_v\big(\mathrm{tr}\,C_s+\mathrm{tr}\,C_t-2\sqrt{\mathrm{tr}(C_sC_t)}\big),\\
+\mathcal L_{\text{DistDF}}&=(1-\alpha)\,\tfrac1H\|e\|_2^2+\alpha\,W .
+\end{aligned}
+\end{equation}
+Its main assumptions and limits are the following: only first and second batch moments are matched (a Gaussian assumption); the per-sample gradient remains quadratic in the error, so outlying windows have unbounded influence; and the official weight is small ($\alpha=0.005$).
+
+Finally, QDF \cite{wang2026qdf} learns a positive-definite matrix $W=AA^\T$ in $\mathcal L_{\text{QDF}}=e^\T We$. Without a normalising term the trivial minimiser is $W\to0$, so $W$ is learned by a bilevel scheme on held-out data.
+
+Seen side by side, all four objectives have the form ``fixed or bilevel linear transform $T$ of the error $+$ a quadratic or $\ell_1$ discrepancy'', mixed with MSE: $T=\mathcal F$ (FreDF), $T=V_K\,\mathrm{diag}(\sigma)^{-1}$ (Time-o1), batch moments (DistDF), $T=A^\T$ (QDF). None of them (i) learns the transform from the \emph{errors} jointly with the forecaster in a single level, (ii) contains the log-determinant that makes the scale identifiable, or (iii) has bounded influence. Section~\ref{sec:fromto} shows how the proposed loss changes exactly these elements.
+
+Table~\ref{tab:related} summarises the key studies and positions the proposed method.
+
+\begin{table*}[!tp]
+\centering\caption{Summary of key related studies (D = dependence among horizon errors, HT = heavy tails, Lik.\ = normalised likelihood, PD = predictive distribution).}\label{tab:related}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{P{2.8cm}P{1.6cm}P{4.9cm}cccc P{3.6cm}}
+\toprule
+Study & Venue & Core idea & D & HT & Lik. & PD & Main weakness \\
+\midrule
+FreDF \cite{wang2025fredf} & ICLR'25 & $\ell_1$ alignment of rFFT coefficients + MSE & fixed & -- & -- & -- & Fourier decorrelation only asymptotic; weight tuned \\
+Time-o1 \cite{wang2025timeo1} & NeurIPS'25 & $\ell_1$ alignment of top-$K$ label PCA components + MSE & fixed & -- & -- & -- & PCA basis fixed after fitting; weight and $K$ tuned \\
+DistDF \cite{wang2026distdf} & ICLR'26 & joint-distribution Bures--Wasserstein bound + MSE & batch & -- & -- & -- & second moments only; very small weight $\alpha$ \\
+QDF \cite{wang2026qdf} & ICLR'26 & learned PD weight matrix of quadratic loss, bilevel & learned & -- & -- & -- & no log-det, bilevel training \\
+PS loss \cite{kudrat2025psloss}, DBLoss \cite{qiu2025dbloss} & ICML'25, NeurIPS'25 & patch-wise / decomposition-based structural matching & partial & -- & -- & -- & heuristic weighting \\
+RI-Loss \cite{wang2026riloss} & AAAI'26 & learnable residual-informed loss & -- & partial & -- & -- & no covariance model \\
+Zheng \& Sun \cite{zheng2024correlated,zheng2024betterbatch} & NeurIPS'24, AISTATS'24 & Gaussian correlated errors in probabilistic models & learned & -- & \checkmark & \checkmark & Gaussian; not for point forecasters \\
+Sun \emph{et al.} \cite{sun2021autocorrelated} & NeurIPS'21 & learned AR(1) error coefficient & AR(1) & -- & \checkmark & -- & one-step, Gaussian \\
+\midrule
+\textbf{WST family (ours)} & -- & multivariate-$t$ NLL, learned $\Sigma$ (full / spectral / AR($p$)) and $\nu$ & learned & \checkmark & \checkmark & \checkmark & extra training cost; dataset-dependent gains \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Research gaps and objectives of this study}\label{sec:gaps}
+The literature reviewed above, and in more detail in Phase~1 of this project, shows that the training objective has become a productive research direction, but it leaves five gaps open. The first (G1) is that decorrelation beyond the Gaussian case is unresolved: DistDF shows that the Fourier basis of FreDF and the principal components of Time-o1 leave conditional correlation in the errors, yet its own remedy matches only first and second moments, and none of the objectives limits the influence of heavy-tailed labels. The second (G2) is the absence of a unified, theory-backed objective; dependence-aware, structure-aware, noise-aware and geometric losses are derived separately, and most come without guarantees about what they estimate. The third (G3) is that every method introduces mixing weights or basis sizes that are tuned per dataset without a principle. The fourth (G4) is that risk bounds for these objectives under dependent and non-stationary data are missing. The fifth (G5) is that evaluation is narrow: most studies reuse the same benchmark family, report averaged MSE and MAE only, and apply uneven statistical testing, so robustness, calibration and computational cost are rarely examined.
+
+From these gaps we derive four objectives. The first objective (O1) is to formulate a single-level training loss for deterministic multi-step forecasters that learns the dependence among the horizon errors jointly with the network (G1, G2). The second (O2) is to make the loss robust to heavy-tailed labels with provably bounded influence and to remove hand-tuned mixing weights (G1, G3). The third (O3) is to keep the covariance model statistically cheap and to give every property of the loss a formal proof (G2). The fourth (O4) is to evaluate the loss against faithful ports of the base papers more broadly than they were evaluated originally, including paired statistical tests, fair tuning, label contamination, probabilistic scores, cost and failure cases (G5). Gap G4 is outside the scope of this paper and is left to future work; Section~\ref{sec:met} assesses to what extent each gap and objective was met.
+
+
+%=====================================================================
+\section{Proposed Methodology}\label{sec:method}
+\subsection{Problem formulation}
+A multivariate series with $C$ channels is observed. For each channel, a forecaster $f_\beta:\R^{L}\to\R^{H}$ maps the last $L=96$ observations $x$ to a forecast $\hat y=f_\beta(x)$ of the next $H$ values $y$ (channel-independent forecasting \cite{zeng2023dlinear}; $\beta$ is shared across channels). The residual is $r=y-\hat y\in\R^H$. The standard objective is $\ell_{\mathrm{MSE}}=\frac1H\|r\|_2^2$. Throughout, $\Sigma\succ0$ denotes an $H\times H$ scale matrix with Cholesky factor $\Sigma=LL^\T$ ($L$ lower-triangular, positive diagonal), $z=L^{-1}r$ the whitened residual, $\delta=r^\T\Sigma^{-1}r=\|z\|^2$ the squared Mahalanobis norm, and $\nu>2$ the degrees of freedom. Each channel $c$ has its own loss parameters $\theta_c$; they are trained jointly with $\beta$ and discarded at test time.
+
+\subsection{Overview}
+Fig.~\ref{fig:arch} shows the pipeline. The forecaster produces $\hat y$; the residual is whitened by one of three covariance models; the whitened norm and the log-determinant enter the Student-$t$ negative log-likelihood; and gradients flow to both the network and the loss parameters. Inference uses only $f_\beta$, so its cost is identical to that of an MSE-trained model, and the learned $(\Sigma,\nu)$ optionally provide a predictive distribution.
+
+\begin{figure*}[!tp]\centering
+\includegraphics[width=0.86\textwidth]{figs/fig_architecture.png}
+\caption{Overview of the whitened Student-$t$ (WST) training objective. The forecaster $f_\beta$ is unchanged; the loss whitens the horizon residual with a learned covariance (full Cholesky, spectral or AR($p$)) and evaluates a multivariate Student-$t$ negative log-likelihood with learned $\nu$.}\label{fig:arch}
+\end{figure*}
+
+\subsection{Motivation: what the MSE assumes}
+Let $r\in\R^H$ be Gaussian with covariance $\sigma^2 I_H$. Its negative log-likelihood is
+\begin{equation}\label{eq:gauss_iid}
+-\log p(r)=\frac{1}{2\sigma^2}\|r\|^2+\frac H2\log(2\pi\sigma^2),
+\end{equation}
+so minimising the MSE is equivalent to maximum likelihood \emph{only} under independent, homoscedastic, Gaussian errors. If instead $r\sim\mathcal N(0,\Sigma)$ with a general $\Sigma=LL^\T$,
+\begin{equation}\label{eq:gauss_full}
+\begin{aligned}
+-\log p(r)&=\tfrac12\,r^\T\Sigma^{-1}r+\tfrac12\log|\Sigma|+\tfrac H2\log 2\pi\\
+&=\tfrac12\|L^{-1}r\|^2+\textstyle\sum_i\log L_{ii}+\text{const}.
+\end{aligned}
+\end{equation}
+The quadratic term is the squared norm of the \emph{whitened} residual $z=L^{-1}r$, which has identity covariance. Compared with \eqref{eq:gauss_full}, the MSE weights all $H$ steps equally and ignores their correlations; when $\Sigma$ has a dominant eigenvalue (strongly correlated errors), a single error pattern is counted many times. Replacing the Gaussian by a Student-$t$ additionally removes the assumption of light tails. These two observations lead directly to the proposed loss.
+
+\subsection{The whitened Student-$t$ loss}
+Modelling $r$ as multivariate $t$ with location $0$, scale $\Sigma$ and $\nu$ degrees of freedom gives the per-step negative log-likelihood (the constant $\frac H2\log\pi$ is dropped)
+\begin{equation}\label{eq:wst}
+\begin{aligned}
+\ell_T=\frac1H\Big[&\tfrac{\nu+H}{2}\log\!\Big(1+\tfrac{\|z\|^2}{\nu}\Big)+\sum_{i=1}^{H}\log L_{ii}\\
+&+\log\Gamma\big(\tfrac\nu2\big)-\log\Gamma\big(\tfrac{\nu+H}{2}\big)+\tfrac H2\log\nu\Big].
+\end{aligned}
+\end{equation}
+The degrees of freedom are $\nu=2.05+\mathrm{softplus}(\eta)$, initialised at $\nu\approx10$, and $\Sigma=I$ at initialisation. The Gaussian counterpart (denoted WG) is $\ell_G=\frac1H\big[\frac12\|z\|^2+\sum_i\log L_{ii}\big]$. The log-determinant term $\sum_i\log L_{ii}=\frac12\log|\Sigma|$ is essential: without it the loss could be reduced by inflating $\Sigma$ instead of improving $\hat y$ (Theorem~\ref{thm:fisher}(c), verified in Section~\ref{sec:ablation}).
+
+\subsection{Gradients and implied weighting}
+With $\delta=\|z\|^2=r^\T\Sigma^{-1}r$ and the per-window weight
+\begin{equation}\label{eq:weight}
+w(\delta)=\frac{\nu+H}{\nu+\delta},
+\end{equation}
+differentiation of \eqref{eq:wst} gives, for the forecast, the scale and the degrees of freedom,
+\begin{align}
+\nabla_{\hat y}\,\ell_T&=-\tfrac1H\,w(\delta)\,\Sigma^{-1}r, \label{eq:grad_y}\\
+\nabla_{\Sigma}\,\ell_T&=\tfrac1{2H}\big(\Sigma^{-1}-w(\delta)\,\Sigma^{-1}rr^\T\Sigma^{-1}\big), \label{eq:grad_S}\\
+\tfrac{\partial\ell_T}{\partial\nu}&=\tfrac1{2H}\Big[\log\!\big(1+\tfrac\delta\nu\big)-\tfrac{(\nu+H)\delta}{\nu(\nu+\delta)} \nonumber\\
+&\qquad\quad+\psi\big(\tfrac\nu2\big)-\psi\big(\tfrac{\nu+H}2\big)+\tfrac H\nu\Big], \label{eq:grad_nu}
+\end{align}
+where $\psi$ is the digamma function. For comparison, $\nabla_{\hat y}\ell_{\mathrm{MSE}}=-\frac2Hr$. Eq.~\eqref{eq:grad_y} shows the two mechanisms of the loss: the residual is \emph{whitened} by $\Sigma^{-1}$, and each window is \emph{re-weighted} by $w(\delta)$, which is close to $(\nu+H)/\nu$ for typical windows and decays as $1/\delta$ for windows whose residual is atypically large (Fig.~\ref{fig:influence}). Setting \eqref{eq:grad_S} to zero in expectation gives the fixed point of Theorem~\ref{thm:fisher}(a); setting \eqref{eq:grad_nu} to zero balances the tail heaviness against the observed Mahalanobis distances.
+
+\subsection{Covariance structures}
+\subsubsection{Full Cholesky (WST)}
+$L$ is a free lower-triangular matrix with diagonal $\mathrm{softplus}(\cdot)+10^{-3}$: $H(H+1)/2=4{,}656$ parameters per channel for $H=96$.
+
+\subsubsection{Spectral (WST-S)}
+For an approximately stationary residual the covariance is nearly circulant and diagonalised by the discrete Fourier transform. With $R=\mathrm{rFFT}_{\mathrm{ortho}}(r)$ and learned eigenvalues $\lambda_k=\mathrm{softplus}(\phi_k)+10^{-2}$, $k=0,\dots,H/2$,
+\begin{equation}\label{eq:spec}
+\|z\|^2=\sum_{k=0}^{H/2}w_k\frac{|R_k|^2}{\lambda_k},\qquad \tfrac12\log|\Sigma|=\tfrac12\sum_{k=0}^{H/2}w_k\log\lambda_k,
+\end{equation}
+with $w_k=2$ except $w_0=w_{H/2}=1$; 49 parameters per channel.
+
+\subsubsection{Autoregressive (WST-AR($p$))}
+The residual is modelled as a stationary AR($p$) process with marginal variance $v_0$ and partial autocorrelations $\kappa_j=0.999\tanh(\theta_j)$, $j=1,\dots,p$. Every $\kappa\in(-1,1)^p$ corresponds to exactly one stationary process \cite{heaps2023stationarity}, so no constraints are needed. The Durbin--Levinson recursion yields predictors $\phi^{(m)}$ and innovation variances $v_m$:
+\begin{equation}\label{eq:dl}
+\begin{aligned}
+&\phi^{(m)}_m=\kappa_m,\qquad \phi^{(m)}_j=\phi^{(m-1)}_j-\kappa_m\phi^{(m-1)}_{m-j}\;(j<m),\\
+&v_m=v_{m-1}(1-\kappa_m^2),\qquad m=1,\dots,p.
+\end{aligned}
+\end{equation}
+With $m_t=\min(t-1,p)$, the exact innovations and log-determinant are
+\begin{equation}\label{eq:ar}
+z_t=\frac{r_t-\sum_{j=1}^{m_t}\phi^{(m_t)}_j r_{t-j}}{\sqrt{v_{m_t}}},\qquad \tfrac12\log|\Sigma|=\tfrac12\sum_{t=1}^{H}\log v_{m_t},
+\end{equation}
+which requires $O(pH)$ operations and $p+1$ parameters per channel (three for $p=2$). Our implementation evaluates \eqref{eq:ar} as a banded recursion and never forms an $H\times H$ matrix. Table~\ref{tab:cov} compares the three structures.
+
+\subsubsection{Seasonal AR (WST-SAR)}
+For hourly data a multiplicative seasonal factor $(1-\phi_1B-\phi_2B^2)(1-\Phi B^{s})r_t=\epsilon_t$ with $s=24$ can be added. The product polynomial is expanded into an AR($2+s$) predictor whose partial autocorrelations are obtained by the step-down (inverse Levinson) recursion, so that \eqref{eq:ar} applies unchanged with a banded predictor; the model has four parameters per channel. It is evaluated as an extension in Sections~\ref{sec:bench} and~\ref{sec:ablation}.
+
+\begin{table}[!htbp]
+\centering\caption{Covariance structures of the WST family ($H=96$).}\label{tab:cov}
+\scriptsize\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{lccP{2.55cm}}
+\toprule
+Model & Params/ch. & Whitening & Exact for / captures \\
+\midrule
+Full (WST) & $H(H{+}1)/2=4656$ & $O(H^2)$ & any $\Sigma$; arbitrary correlation, heteroscedastic steps \\
+Spectral (WST-S) & $H/2{+}1=49$ & $O(H\log H)$ & circulant $\Sigma$; stationary correlation, periodicities \\
+AR($p$) (WST-AR) & $p{+}1$ & $O(pH)$ & AR($p$) errors; short-memory decay incl.\ boundary terms \\
+Isotropic / diag. & 1 / $H$ & $O(H)$ & scale only (ablation) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Theoretical properties}\label{sec:theory}
+Proofs are given in Appendix~\ref{app:proofs}; all statements were also checked numerically.
+
+\begin{theorem}[Exact likelihood and Gaussian limit]\label{thm:lik}
+Eq.~\eqref{eq:wst} equals $-\frac1H\log p(r)$ for $r\sim t_\nu(0,\Sigma)$ up to the constant $\frac12\log\pi$, and $r$ admits the scale-mixture representation $r\mid s\sim\mathcal N(0,\Sigma/s)$, $s\sim\mathrm{Gamma}(\frac\nu2,\frac\nu2)$. As $\nu\to\infty$, $\ell_T-\ell_G$ converges to a constant independent of $z$, so the Gaussian loss is a limiting case.
+\end{theorem}
+
+\begin{theorem}[Bounded, redescending gradient]\label{thm:grad}
+For $\rho_T(z)=\frac{\nu+H}{2}\log(1+\|z\|^2/\nu)$,
+\begin{equation}\label{eq:grad}
+\|\nabla_z\rho_T\|=\frac{(\nu+H)\|z\|}{\nu+\|z\|^2}\le\frac{\nu+H}{2\sqrt\nu},
+\end{equation}
+with the maximum at $\|z\|=\sqrt\nu$ and $\|\nabla_z\rho_T\|\to0$ as $\|z\|\to\infty$. For MSE the gradient norm grows linearly in $\|z\|$.
+\end{theorem}
+
+\begin{figure*}[!tp]\centering
+\includegraphics[width=0.78\textwidth]{figs/fig_influence.png}
+\caption{Theoretical behaviour of the loss for $H=96$. (a) Gradient norm with respect to the whitened residual (Theorem~\ref{thm:grad}): linear for the Gaussian/MSE loss, bounded and redescending for the Student-$t$ loss. (b) Implied per-window weight $w(\delta)$ of Eq.~\eqref{eq:weight}: windows with large Mahalanobis distance are down-weighted, the more strongly the smaller $\nu$.}\label{fig:influence}
+\end{figure*}
+
+\begin{theorem}[Influence of label contamination]\label{thm:if}
+Let the training distribution be $(1-\epsilon)P_0+\epsilon\delta_{(x_0,y_0)}$ and $\beta_\epsilon$ the minimiser of the expected loss with $\Sigma$ fixed at its population value. If the Hessian $M$ at $\beta_0$ is positive definite, then $\frac{d\beta_\epsilon}{d\epsilon}\big|_{0}=M^{-1}J^\T L^{-\T}\nabla_z\rho_T(z_0)$ with $J=\partial\hat y/\partial\beta$. By Theorem~\ref{thm:grad} the influence is bounded and vanishes for gross outliers; for MSE it grows linearly with the outlier size. (The statement is local because $\ell_T$ is non-convex.)
+\end{theorem}
+
+\begin{theorem}[Scale estimate]\label{thm:fisher}
+(a) At a stationary point in $\Sigma$ with $\nu$ fixed, $\Sigma=\mathbb E\big[\frac{\nu+H}{\nu+\delta}rr^\T\big]$, the multivariate-$t$ fixed-point equation (Appendix~\ref{app:proofs}), which is Fisher-consistent under the model. (b) By concavity of $\log$, $\ell_T$ is majorised at the current iterate by a weighted least-squares loss with weights $(\nu+H)/(\nu+\delta)$, so alternating updates are monotone. (c) Without the log-determinant the loss decreases monotonically as $\Sigma$ is scaled up, and its infimum is not attained.
+\end{theorem}
+
+\begin{proposition}[Exact AR whitening]\label{prop:ar}
+For a zero-mean stationary AR($p$) process, the lower-triangular matrix whose $t$-th row contains the coefficients of \eqref{eq:ar} is the exact inverse Cholesky factor of $\mathrm{Cov}(r_1,\dots,r_H)$, including the first $p$ steps, and $\Sigma^{-1}$ is $p$-banded. Hence WST-AR($p$) is an exact restriction of WST, not an approximation.
+\end{proposition}
+
+\begin{proposition}[Statistical cost of the covariance model]\label{prop:cost}
+For a well-specified model with $d$ free covariance parameters and $n$ independent training residual vectors, the expected Kullback--Leibler excess of the fitted distribution is $d/(2n)+o(1/n)$ (Appendix~\ref{app:proofs}). With $H=96$, $d=4{,}656$ for the full model and $d=3$ for AR(2). Because sliding windows overlap, the effective $n$ is smaller than the number of windows; the result is a guide to relative cost, not a numerical prediction.
+\end{proposition}
+
+\subsection{From the base objectives to WST: what is changed and why}\label{sec:fromto}
+The WST loss can be read as a sequence of four modifications of the base objectives \eqref{eq:fredf}--\eqref{eq:distdf}:
+\begin{enumerate}
+\item \emph{Fixed transform $\rightarrow$ learned whitening of the errors.} The fixed $\mathcal F$ (FreDF) or $V_K$ (Time-o1) is replaced by $L^{-1}$, learned jointly with $f_\beta$ from the residuals. WST-S keeps FreDF's Fourier basis but learns one variance $\lambda_k$ per frequency, i.e.\ it divides each Fourier error by its own scale (Eq.~\eqref{eq:spec}); WST-AR replaces the basis by an exact AR($p$) innovations filter.
+\item \emph{Rotation $\rightarrow$ rotation plus rescaling.} Unlike Time-o1, the whitening also divides by the square roots of the error eigenvalues, so that each direction contributes according to its actual variance.
+\item \emph{Unnormalised discrepancy $\rightarrow$ normalised likelihood.} The term $\frac12\log|\Sigma|$ is added. With it, the scale is identifiable in a single optimisation level (Theorem~\ref{thm:fisher}(c)); without it, as in QDF, the weight matrix would collapse. The same term removes the need for the mixing weight $\alpha$ and turns the loss into a predictive distribution.
+\item \emph{Quadratic / $\ell_1$ discrepancy $\rightarrow$ Student-$t$.} The Gaussian-type discrepancy is replaced by $\frac{\nu+H}{2}\log(1+\delta/\nu)$ with learned $\nu$, which bounds the influence of outlying windows (Theorems~\ref{thm:grad}--\ref{thm:if}) and contains the Gaussian case as $\nu\to\infty$.
+\end{enumerate}
+Several known losses are special cases of WST. With $\Sigma=\sigma^2I$ and $\nu\to\infty$, WST reduces to the MSE (Eq.~\eqref{eq:gauss_iid}); with a circulant $\Sigma$ and $\nu\to\infty$ it is a Whittle-weighted Fourier loss, i.e.\ FreDF's frequency-domain loss with learned per-frequency weights and squared instead of absolute errors; with the log-determinant removed and $\nu\to\infty$ it is the quadratic loss of QDF (which then needs bilevel training). Table~\ref{tab:gapmap} maps each change to the limitation of the base papers and to the research gaps identified in Phase~1, together with the experiment that tests it.
+
+\begin{table*}[!tp]
+\centering\caption{From the base-paper objectives to the WST loss: each change, the limitation it addresses, the Phase~1 research gap it targets, and the evidence in this paper.}\label{tab:gapmap}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{P{2.7cm}P{3.4cm}P{3.1cm}P{2.3cm}P{4.4cm}}
+\toprule
+Change in the formula & Limitation in base papers & Effect & Phase~1 gap & Evidence (this paper) \\
+\midrule
+Fixed $\mathcal F$ / $V_K$ $\rightarrow$ learned $L^{-1}$ from residuals & transform fixed, estimated from labels (Time-o1) or assumed (FreDF) & decorrelates the actual errors; adapts per channel & G1 (conditional decorrelation) & whitened corr.\ 0.02--0.12 vs 0.21--0.44 raw (App.~\ref{app:mech}); covariance ablation $\approx-1\%$ (Table~\ref{tab:ablfac}) \\
+Equal weights $\rightarrow$ per-direction variances ($\lambda_k$, $v_m$) & FreDF gives all frequencies the same scale; Time-o1 rotates without rescaling & each direction weighted by its variance & G1 & WST-S best on ETTh2/ETTm2 and at $H=720$ (Tables~\ref{tab:main}, \ref{tab:extra}) \\
+$+\frac12\log|\Sigma|$ (normalised likelihood) & QDF needs bilevel training; FreDF/Time-o1/DistDF need a tuned $\alpha$ & single-level, no mixing weight, predictive distribution & G2 (theory-backed objective), G3 (untuned weights) & removing it raises error up to 8.6\,\% and $\Sigma$ diverges (Table~\ref{tab:ablBCD}, Fig.~\ref{fig:mech}); best CRPS (Table~\ref{tab:prob}) \\
+Quadratic / $\ell_1$ $\rightarrow$ Student-$t$ with learned $\nu$ & unbounded influence of outlying labels (all base papers) & bounded, redescending influence; adaptive robustness & G1 (heavy tails) & Student-$t$ vs Gaussian $-1.3$ to $-4.9\%$ (Table~\ref{tab:ablfac}); unchanged under 30\,\% Cauchy noise, FreDF$^\dagger$ $+19\%$ (Table~\ref{tab:robust}) \\
+Full $\Sigma$ $\rightarrow$ AR($p$) via PACF ($p+1$ params) & a full matrix (QDF, WST) has $H(H+1)/2$ parameters & exact, identifiable, cheap & G2 & recovers true PACF/$\nu$ (Table~\ref{tab:syn}); matches full model (Table~\ref{tab:ablA}) \\
+Evaluation beyond accuracy & same benchmarks, no heavy-tail or cost analysis (G5) & -- & G5 (narrow evaluation) & 6 datasets, contamination, probabilistic scores, cost, synthetic truth (Sec.~\ref{sec:results}) \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Predictive distribution}
+Because \eqref{eq:wst} is a normalised likelihood, the learned parameters define a predictive distribution $y\mid x\sim t_\nu(\hat y,\Sigma)$ with marginal scale $\sqrt{\Sigma_{hh}}$ at step $h$. For WST-S, $\Sigma$ is the circulant matrix whose first column is the inverse rFFT of $\lambda$; for WST-AR, $\Sigma=(L^{-1})^{-1}(L^{-1})^{-\T}$. This distribution is evaluated in Section~\ref{sec:prob}.
+
+\subsection{Training algorithm}
+Algorithm~\ref{alg:wst} summarises training. The only loss-specific hyper-parameter is the learning rate of the loss parameters; there is no mixing weight to tune.
+
+\begin{algorithm}[!t]
+\caption{Training with the WST-AR($p$) loss}\label{alg:wst}
+\begin{algorithmic}[1]
+\Require training windows $\{(x_i,y_i)\}$, forecaster $f_\beta$, order $p$, learning rates $\eta_\beta,\eta_\theta$
+\State initialise $\beta$; for each channel $c$: $\theta_{c}\gets0$ ($\kappa=0$), $v_{0,c}\gets1$, $\nu\gets10$
+\For{epoch $=1,\dots,E_{\max}$}
+  \For{mini-batch $\mathcal B$}
+    \State $\hat y\gets f_\beta(x)$, \; $r\gets y-\hat y$ \Comment{per channel}
+    \State $\kappa\gets0.999\tanh(\theta)$; compute $\phi^{(m)}, v_m$ by \eqref{eq:dl}
+    \State $z\gets$ innovations \eqref{eq:ar}; $\;\frac12\log|\Sigma|\gets\frac12\sum_t\log v_{m_t}$
+    \State $\ell\gets$ mean over $\mathcal B$ and channels of \eqref{eq:wst}
+    \State $\beta\gets\mathrm{Adam}(\beta,\nabla_\beta\ell,\eta_\beta)$; $\{\theta,v_0,\eta\}\gets\mathrm{Adam}(\cdot,\nabla\ell,\eta_\theta)$
+  \EndFor
+  \State evaluate validation MSE; stop if no improvement for 3 epochs
+\EndFor
+\State \Return $f_\beta$ (and optionally $\kappa, v_0, \nu$ for the predictive distribution)
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Training protocol: MSE warm start and cool-down}\label{sec:protocol}
+Models are selected and evaluated with the MSE. Two observations motivate a protocol around the likelihood. First, the residuals of a randomly initialised forecaster are dominated by the level of the series, so $\Sigma$ and $\nu$ fitted to them in the first epochs describe the wrong errors. Second, when the learned lag-1 partial autocorrelation approaches one---as on 15-minute data, where consecutive errors are almost identical---the AR whitening approaches differencing, $z_t\approx(r_t-r_{t-1})/\sqrt{v}$, and the likelihood penalises a constant offset of the whole forecast only through the first step. The network can then trade level accuracy for shape accuracy, which the MSE metric punishes (Section~\ref{sec:tslib}: plain WST-AR(2) is 26\,\% worse than MSE with iTransformer on ETTm1). The protocol (i) trains the first $E_w=2$ epochs with the MSE while the loss parameters stay fixed (warm start), (ii) continues with the WST loss and early stopping on validation MSE, and (iii) refits the selected model for $E_c=2$ further epochs with the MSE at the learning rate of the selected epoch, keeping a refitted model only if its validation MSE improves (cool-down). The likelihood thus shapes the forecaster where it helps, the final model is re-centred on the conditional mean that the MSE rewards, and because every phase is selected on validation MSE the procedure falls back to the MSE solution when the likelihood phase does not help. We write ``+W'' for the warm start alone and ``+WC'' for warm start and cool-down. The protocol adds at most four epochs and no hyper-parameter search.
+
+\subsection{Changes after the Phase~2 feedback}
+Relative to the Phase~2 methodology (full-covariance WST only, simplified baselines), the following changes were made: (i) the spectral and AR($p$) covariance models were added to reduce the number of parameters from 4,656 to 49 and 3 per channel; (ii) the simplified ``-style'' baselines were replaced by line-by-line ports of the official FreDF, Time-o1 and DistDF losses, verified numerically against the authors' PyTorch formulas; (iii) the Gaussian WG loss is kept only as an ablation because it diverges on ETTh2; (iv) WST-AR(2) is now the recommended variant because the synthetic study shows that the full model is not identifiable (Section~\ref{sec:syn}); and (v) an earlier claim that Gaussian generalised least squares reduces to ordinary least squares for DLinear was retracted, since DLinear shares weights across channels while $\Sigma_c$ differs by channel. After Phase~3 we further (vi) added the warm-start and cool-down protocol of Section~\ref{sec:protocol}; (vii) replaced the dense AR whitening by a banded recursion and removed a hidden re-compilation, which had inflated the measured training cost from about 1.6 to 7--9 times that of MSE; (viii) extended the evaluation to eight datasets, RevIN, PS loss and DBLoss, and four state-of-the-art backbones run with the official Time-Series-Library scripts on a GPU; and (ix) re-executed all notebooks end to end on Kaggle, from which every new table of this version is generated. [Instructor feedback items to be added by the group.]
+
+%=====================================================================
+\FloatBarrier
+\section{Experimental Setup}\label{sec:setup}
+\subsection{Datasets}
+Table~\ref{tab:data} lists the eight benchmarks. ETTh1/ETTh2 (hourly) and ETTm1/ETTm2 (15-minute) record oil temperature and loads of electricity transformers \cite{zhou2021informer}; Exchange-rate (daily rates of eight countries), Electricity (hourly consumption of 321 clients) and Traffic (hourly occupancy of 862 road sensors) come from the public LSTNet data collection, and Weather (21 meteorological indicators every 10 minutes) from the Autoformer collection \cite{wu2021autoformer}.\footnote{\url{https://github.com/laiguokun/multivariate-time-series-data}}
+
+\begin{table}[!htbp]
+\centering\caption{Datasets, splits and use in this study.}\label{tab:data}
+\scriptsize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lrrll}
+\toprule
+Dataset & Ch. & Steps & Split (train/val/test) & Used in \\
+\midrule
+ETTh1, ETTh2 & 7 & 17,420 & 12/4/4 months & all studies \\
+ETTm1, ETTm2 & 7 & 69,680 & 12/4/4 months & ext., bench., TSLib \\
+Weather & 21 & 52,696 & 70/20/10\,\%$^\S$ & bench., TSLib \\
+Exchange-rate & 8 & 7,588 & 70/10/20\,\%$^\S$ & ext., bench., TSLib \\
+Electricity & 321 & 26,304 & 70/10/20\,\% & ext.$^\ddagger$, bench.$^\ast$ \\
+Traffic & 862 & 17,544 & 70/10/20\,\% & bench.$^\ast$ \\
+\bottomrule
+\multicolumn{5}{l}{\scriptsize $^\ddagger$ every 4th window, 6 epochs, 1 seed. $^\ast$ every 4th window, first 200 channels.}\\
+\multicolumn{5}{l}{\scriptsize $^\S$ TSLib uses its own 70/10/20\,\% split for all non-ETT data.}
+\end{tabular}
+\end{table}
+
+\subsection{Preprocessing}
+Each channel is standardised with training-split statistics; windows are extracted with stride 1 (input $L=96$, horizon $H\in\{96,192,336,720\}$); no further feature engineering is applied (channel-independent forecasting). For the robustness study a fraction $p$ of the training windows receives additive noise on all labels: Gaussian $\mathcal N(0,3^2)$ ($p=10,30\%$) or standard Cauchy ($p=10,30\%$). Validation and test sets are always clean.
+
+\subsection{Backbone models}
+DLinear \cite{zeng2023dlinear} (moving-average kernel 25), DLinear with RevIN \cite{kim2022revin} (instance normalisation of every input window), an MLP (one hidden layer of 256 GELU units plus a linear skip) and a PatchTST-style Transformer \cite{nie2023patchtst} (RevIN, patches of length 16 and stride 8, two pre-norm encoder layers, $d=64$, 4 heads, feed-forward width 128), all channel-independent and implemented in JAX. In addition, four state-of-the-art backbones---iTransformer \cite{liu2024itransformer}, PatchTST \cite{nie2023patchtst}, TimeMixer \cite{wang2024timemixer} and DLinear---are trained with the unmodified Time-Series-Library (TSLib) \cite{wu2023timesnet} and its official scripts (Section~\ref{sec:largeproto}).
+
+\subsection{Baselines}
+MSE, and the losses of the three base papers ported line by line from the authors' official PyTorch repositories to JAX (marked $^\dagger$): FreDF, $0.2\,\mathrm{MSE}+0.8\,\mathrm{mean}|\mathrm{rFFT}(\hat y)-\mathrm{rFFT}(y)|$; Time-o1, $0.2\,\mathrm{MSE}+0.8\,\mathrm{mean}|V\frac{\hat y-y}{\sigma}|$ with full-rank PCA components $V$ of per-step standardised training labels averaged over channels; DistDF, $(1-\alpha)\mathrm{MSE}+\alpha W$ with the per-channel joint (history, forecast) Bures--Wasserstein upper bound, $\alpha=0.005$, variance weight 0.002 and ridge 0.005. Weights are those of the authors' released scripts. A numerical test confirms that each port equals the official formula to within $10^{-6}$. The eight-dataset benchmark adds two structure-aware losses as simplified re-implementations (marked $^\S$): PS loss \cite{kudrat2025psloss}, the MSE plus patch-wise correlation, standard-deviation and mean terms (patch length 24, weight 0.5), and DBLoss \cite{qiu2025dbloss}, an exponential-moving-average trend/seasonal decomposition of forecast and label with equally weighted MSE on both parts.
+
+\subsection{Evaluation metrics}
+Test MSE and MAE on standardised data; for probabilistic forecasts, joint negative log-likelihood (NLL) per step, the continuous ranked probability score (CRPS) of the marginals, a standard proper score for probabilistic forecasts \cite{zheng2024correlated,adachi2025crps}, computed in closed form for Gaussian and Student-$t$ marginals (exact, so the approximation bias discussed in \cite{adachi2025crps} does not arise), coverage of central 50/80/90/95\,\% intervals, calibration error (mean absolute coverage error) and interval width.
+
+\subsection{Training protocol and statistical testing}
+The Adam optimiser with learning rate $10^{-3}$ for the network and $3\cdot10^{-3}$ for loss parameters, batch size 32, at most 15 epochs, early stopping with patience 3 on validation MSE. All methods share seeds, data order and initialisation, so comparisons are paired. We report mean $\pm$ standard deviation over seeds (5 in the main study, 3 or fewer elsewhere), two-sided Wilcoxon signed-rank tests with Holm correction for multiple comparisons, and bootstrap 95\,\% confidence intervals of the mean paired relative change, following current guidance on statistical testing for model comparison \cite{rainio2024}.
+
+\subsection{Protocol of the large-scale evaluations}\label{sec:largeproto}
+\textbf{Benchmark.} Eight datasets $\times$ two backbones (DLinear with and without RevIN) $\times$ ten losses and protocols $\times$ three seeds (480 runs, $H=96$), with the optimiser and stopping rule above. The ten entries are MSE, FreDF$^\dagger$, Time-o1$^\dagger$, PS$^\S$, DBLoss$^\S$, WST-S, WST-AR(2), WST-SAR, and WST-AR(2) with the +W and +WC protocols of Section~\ref{sec:protocol}. Friedman tests and average ranks are computed over the 8 datasets and over the 24 (dataset, seed) blocks; paired comparisons use the 24 blocks with Holm correction over the five baselines.
+
+\textbf{Time-Series-Library.} TSLib at commit \texttt{4e938a1} is run with its official long-term-forecasting scripts (input 96, $H\in\{96,192,336,720\}$, the scripts' own learning rate, batch size, number of epochs and early-stopping patience---library defaults 10 epochs and patience 3---and the library's learning-rate schedule and seed 2021). Only the training criterion is changed through \texttt{--loss}: MSE, the official FreDF objective, WST-AR(2) and WST-AR(2)+WC. Our PyTorch port of the WST loss equals the JAX implementation to $10^{-7}$; its parameters form a separate optimiser group with learning rate $3\cdot10^{-3}$ that is excluded from the schedule, and validation uses the MSE for every loss. Every run asserts from the library's printout that the requested loss was used. When the library has no script for a (backbone, dataset) pair (e.g.\ iTransformer on ETTh1), the script of the same backbone for the closest dataset is used and only the data arguments are changed (marked $^\ast$). The runs used about 20 GPU-hours on NVIDIA T4 GPUs; PatchTST, the slowest backbone, was completed on ETTh1, ETTh2 and ETTm1 only.
+
+\subsection{Implementation and hardware}
+Python 3.13, JAX 0.12, Optax 0.2.8,\footnote{\url{https://github.com/jax-ml/jax}, \url{https://github.com/google-deepmind/optax}} NumPy 2.5, SciPy 1.18, scikit-learn 1.9; a cloud container with a 2-core Intel Xeon CPU (2.1\,GHz) and 7\,GB RAM; no GPU. In total about 1,400 training runs were used for the original study. All notebooks were then re-executed end to end on Kaggle, giving a further 1,641 runs (Notebook C: 140 main, 30 robustness, 144 tuning and 480 benchmark runs; Notebook D: 500 ablation runs; Notebook F: 347 TSLib runs on NVIDIA T4 GPUs with PyTorch). A random sample of 13 stored runs was re-executed in fresh processes before writing; 11 reproduced exactly and two differed by at most $7.5\times10^{-5}$ in test MSE (multi-threading non-determinism).
+
+%=====================================================================
+\FloatBarrier
+\section{Results and Analysis}\label{sec:results}
+\subsection{Main comparison}
+Table~\ref{tab:main} reports test MSE for the eight settings of the main study (two datasets, two backbones, clean and 10\,\% Gaussian-contaminated training, five seeds; MAE in Appendix~\ref{app:extra}). In all eight settings the best loss is one of the WST variants. Averaged over the eight settings, the test MSE is 0.3509 for MSE, 0.3330 for FreDF$^\dagger$, 0.3437 for Time-o1$^\dagger$, 0.3508 for DistDF$^\dagger$, and 0.3334, 0.3321 and 0.3326 for WST, WST-S and WST-AR(2). DistDF$^\dagger$ with the authors' weight $\alpha=0.005$ is practically identical to MSE on these small backbones. Fig.~\ref{fig:main} shows the relative change per setting: the largest gains occur on ETTh2, where the MSE baseline is also unstable across seeds (standard deviation up to 0.031).
+
+\textbf{Independent re-execution.} Notebook C was re-executed on Kaggle (140 clean runs, 5 seeds) and reproduces these findings: averaged over the four clean settings the test MSE is 0.3498 for MSE, 0.3328 for FreDF$^\dagger$, 0.3421 for Time-o1$^\dagger$, 0.3497 for DistDF$^\dagger$, and 0.3333, 0.3319 and 0.3327 for WST, WST-S and WST-AR(2). All three variants beat MSE, Time-o1$^\dagger$ and DistDF$^\dagger$ in 20/20 pairs ($-$4.82 to $-$5.34\,\% against MSE, Wilcoxon $p<0.001$) and are on par with FreDF$^\dagger$ (WST-S $-$0.31\,\%, 13/20, $p=0.064$; WST-AR(2) $-$0.02\,\%). Under 10\,\% label noise (ETTh1, DLinear) the re-run gives 0.3912 (MSE), 0.3801 (FreDF$^\dagger$) and 0.3790 (WST-AR(2)) for Gaussian noise and 0.6777, 0.4076 and 0.3790 for Cauchy noise.
+
+\begin{table*}[!tp]
+\centering\caption{Test MSE (mean$_{\pm\text{sd}}$ over 5 seeds, $H=96$). Best in bold, second underlined. $^\dagger$ = faithful port of the official loss, run under our protocol.}\label{tab:main}
+\footnotesize
+\begin{tabular}{lll ccccccc}
+\toprule
+Training & Data & Backbone & MSE & FreDF$^\dagger$ & Time-o1$^\dagger$ & DistDF$^\dagger$ & WST & WST-S & WST-AR(2) \\
+\midrule
+\input{tables/main_mse.tex}
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure}[!htbp]\centering
+\includegraphics[width=\columnwidth]{figs/fig11_official_vs_ours.png}
+\caption{Change of test MSE relative to the MSE loss for the official-loss ports and the WST variants (mean of 5 seeds per setting; lower is better).}\label{fig:main}
+\end{figure}
+
+\subsection{Statistical evidence}
+Table~\ref{tab:paired} gives paired statistics over the 40 runs (left) and over 12 runs after every method has been tuned (right; Section~\ref{sec:fair}). Without tuning, all three variants beat MSE, Time-o1$^\dagger$ and DistDF$^\dagger$ in 40/40 pairs (Holm $p<0.001$); against FreDF$^\dagger$, only WST-S is significantly better ($-0.34\%$, CI $[-0.54,-0.16]$), while WST-AR(2) ($-0.10\%$) and WST ($+0.22\%$) are on par.
+
+\begin{table*}[!tp]
+\centering\caption{Paired relative change of test MSE (\%, negative = WST variant better) with bootstrap 95\,\% CI, number of pairs won and Holm-adjusted Wilcoxon $p$.}\label{tab:paired}
+\footnotesize
+\begin{tabular}{ll ccc ccc}
+\toprule
+& & \multicolumn{3}{c}{Untuned, 8 settings $\times$ 5 seeds} & \multicolumn{3}{c}{All methods tuned, 4 settings $\times$ 3 seeds} \\
+\cmidrule(lr){3-5}\cmidrule(lr){6-8}
+Ours & vs. & $\Delta$ [95\,\% CI] & won & $p_{\text{Holm}}$ & $\Delta$ [95\,\% CI] & won & $p_{\text{Holm}}$ \\
+\midrule
+\input{tables/paired.tex}
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Fair hyper-parameter tuning}\label{sec:fair}
+Each method tuned its own hyper-parameter on validation MSE (seed 0): the auxiliary weight of FreDF$^\dagger$ and Time-o1$^\dagger$ in $\{0.2,0.5,0.8,1.0\}$, $\alpha$ of DistDF$^\dagger$ in $\{0.005,0.05,0.2,0.5\}$, and the loss-parameter learning rate of the WST variants in $\{10^{-3},3\cdot10^{-3},10^{-2}\}$; the selected configuration was then run with two further seeds. After tuning (Table~\ref{tab:paired}, right; Fig.~\ref{fig:tuned}; Table~\ref{tab:tuned} in Appendix~\ref{app:extra}), all three variants beat every tuned baseline with Holm-adjusted significance: $-0.57$ to $-0.91\%$ against FreDF$^\dagger$, $-2.0$ to $-2.4\%$ against Time-o1$^\dagger$ and $-3.2$ to $-3.5\%$ against DistDF$^\dagger$. Tuning helped the baselines more than ours, because the default loss learning rate was already selected in half of the cases.
+
+\begin{figure*}[!tp]\centering
+\includegraphics[width=0.85\textwidth]{figs/fig_tuned.png}
+\caption{Relative change of test MSE versus MSE after every method's own hyper-parameter was selected on validation MSE (3 seeds per setting).}\label{fig:tuned}
+\end{figure*}
+
+\subsection{Where the improvement comes from}
+Fig.~\ref{fig:perstep}(a,b) decomposes the test error by horizon step (seed 0, DLinear). The losses are indistinguishable at short horizons; the differences accumulate at long horizons. On ETTh2 the MSE-trained model's error over the last 24 steps is 0.542, compared with 0.371 for FreDF$^\dagger$ and 0.366 for WST-AR(2), while over the first 24 steps all three lie between 0.173 and 0.178. Fig.~\ref{fig:perstep}(c) shows the mechanism of Eq.~\eqref{eq:weight} on the ETTh2 training set: the learned weight decreases monotonically with the window error; the 1\,\% of windows with the largest error receive a mean weight of 0.14, windows below the median 1.21, and 29.8\,\% of all windows are down-weighted below 0.5 (learned $\nu=3.97$). On ETTh1, where residuals are much lighter-tailed, the learned $\nu$ is 8.46 and only 1.8\,\% of windows fall below 0.5. The loss therefore adapts its robustness to the data.
+
+\begin{figure*}[!tp]\centering
+\includegraphics[width=0.95\textwidth]{figs/fig_perstep_weights.png}
+\caption{(a,b) Test MSE at each horizon step for six losses (DLinear, seed 0). (c) Learned Student-$t$ weight $w(\delta)$ of each ETTh2 training window against its residual MSE for WST-AR(2) (both axes logarithmic; dotted line: weight 1).}\label{fig:perstep}
+\end{figure*}
+
+\subsection{Training dynamics}
+Fig.~\ref{fig:dyn} shows validation curves and the learned degrees of freedom. On ETTh2 the MSE and Time-o1$^\dagger$ curves are noisy and rise after a few epochs, so early stopping halts them early; the WST variants decrease smoothly and usually train for all 15 epochs. On ETTh1 the validation MSE of the WST variants is \emph{higher} than that of MSE although their test MSE is lower; validation MSE ranks losses differently from test MSE there, a point discussed in Section~\ref{sec:discussion}. The learned $\nu$ decreases from 10 to between 2.4 and 4 for WST and WST-S and is still decreasing at the end of training; for WST-AR(2) it stays higher on ETTh1 (8.5), consistent with lighter tails.
+
+\begin{figure*}[!tp]\centering
+\includegraphics[width=0.95\textwidth]{figs/fig_dynamics.png}
+\caption{Training dynamics (DLinear, clean, mean over the seeds still training). (a,b) Validation MSE per epoch; (c) learned degrees of freedom $\nu$.}\label{fig:dyn}
+\end{figure*}
+
+\subsection{Robustness to label contamination}
+Table~\ref{tab:robust} and Fig.~\ref{fig:robust} report the effect of stronger contamination. Gaussian noise changes all methods by less than 2\,\%. Cauchy noise, which has infinite variance, separates the losses sharply: with 30\,\% contaminated windows MSE degrades by 76\,\% on ETTh1 and by 256\,\% on ETTh2, Time-o1$^\dagger$ almost as much, FreDF$^\dagger$ by 6\,\% and 19\,\%, whereas the three WST variants change by at most 0.4\,\%. WST-AR(2) is then 11.3\,\% better than FreDF$^\dagger$ (CI $[-15.6,-7.1]$) and 59.8\,\% better than MSE, winning all 6 pairs. This is the behaviour predicted by Theorems~\ref{thm:grad}--\ref{thm:if}. With 6 pairs per condition the smallest attainable Wilcoxon $p$ is 0.031, so the confidence intervals are the relevant evidence.
+
+\begin{table}[!htbp]
+\centering\caption{Test MSE (clean test set) under label contamination, DLinear, 3 seeds; relative change to clean training in parentheses.}\label{tab:robust}
+\scriptsize\setlength{\tabcolsep}{2.2pt}
+\begin{tabular}{llccccc}
+\toprule
+& Loss & Clean & Gauss 10\% & Gauss 30\% & Cauchy 10\% & Cauchy 30\% \\
+\midrule
+\input{tables/robust.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!htbp]\centering
+\includegraphics[width=\columnwidth]{figs/fig16_robustness.png}
+\caption{Test MSE versus the fraction of contaminated training windows for Gaussian (left) and Cauchy (right, log scale) label noise.}\label{fig:robust}
+\end{figure}
+
+\subsection{Probabilistic forecasts}\label{sec:prob}
+Table~\ref{tab:prob} compares the native predictive distribution of the WST variants with a post-hoc Gaussian whose full covariance is estimated from each method's validation residuals, a strong baseline that every method can use (12 runs per method). WST-AR(2) obtains the lowest CRPS (0.2877 versus 0.2926 for FreDF$^\dagger$ and 0.3015 for MSE), the lowest calibration error (6.8\,\% versus 6.9--7.6\,\%) and a lower NLL than every baseline (Holm $p=0.039$ against MSE and DistDF$^\dagger$). The full-covariance WST has the lowest NLL ($-0.127$) but its intervals are far too wide (90\,\% intervals cover 97.3\,\%, calibration error 13.7\,\%), which matches the scale over-estimation found in Section~\ref{sec:syn}. Fig.~\ref{fig:prob} visualises CRPS and calibration, and Fig.~\ref{fig:coverage} the reliability of the central intervals. All methods over-cover the 50\,\% interval, as expected for heavy-tailed errors; the native WST-AR(2) distribution is the closest to the diagonal at 90 and 95\,\% (92.5\,\% and 95.3\,\% coverage), the full WST distribution is the most over-dispersed.
+
+\begin{figure}[!htbp]\centering
+\includegraphics[width=\columnwidth]{figs/fig_coverage.png}
+\caption{Reliability of central predictive intervals: (a) empirical versus nominal coverage, (b) coverage error in percentage points (dashed: baselines with post-hoc Gaussian; solid: native Student-$t$ of the WST variants).}\label{fig:coverage}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering\caption{Probabilistic scores on the test set (ETTh1/ETTh2, DLinear/MLP, 3 seeds). Cov. = empirical coverage (\%), Cal. = calibration error (\%), W$_{90}$ = width of 90\,\% interval.}\label{tab:prob}
+\scriptsize\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{llcccccc}
+\toprule
+Method & Distribution & NLL & CRPS & Cov$_{50}$ & Cov$_{90}$ & Cal. & W$_{90}$ \\
+\midrule
+\input{tables/prob.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!htbp]\centering
+\includegraphics[width=\columnwidth]{figs/fig15_probabilistic.png}
+\caption{Mean CRPS (left) and calibration error (right) of the post-hoc Gaussian distribution of each method and of the native learned Student-$t$ distribution of the WST variants.}\label{fig:prob}
+\end{figure}
+
+\subsection{Generalisation: datasets, horizon 720 and PatchTST}
+Table~\ref{tab:extra} extends the evaluation. On ETTm2, WST-S is best ($-2.6\%$ relative to MSE; FreDF$^\dagger$ $-2.1\%$). On Electricity (reduced protocol) all losses are within $\pm0.7\%$ of MSE. Exchange-rate is a failure case: WST is 13.4\,\% and WST-S 4.4\,\% worse than MSE and Time-o1$^\dagger$ is best. At $H=720$ the gains grow on ETTh2, where MSE is unstable (0.760) and WST-S reaches 0.483 ($-36\%$ relative to MSE, $-20\%$ relative to FreDF$^\dagger$); on ETTh1 WST, WST-AR(2) and FreDF$^\dagger$ are within 0.4\,\%. With the PatchTST backbone, WST-AR(2) is the best loss on both datasets ($-3.9\%$ and $-9.4\%$ relative to MSE, $-0.8\%$ relative to FreDF$^\dagger$ in 4/4 pairs). Fig.~\ref{fig:horizon} plots the relative improvement against the horizon: on ETTh2 it grows from about $-10\%$ at $H=96$ to between $-13.7$ and $-15.1\%$ at 192, $-21$ to $-23\%$ at 336 and $-30$ to $-36\%$ at 720; on ETTh1 it is $-2.1$ to $-3.7\%$ up to $H=336$ and about $-5\%$ at 720. Fig.~\ref{fig:datasets} summarises all six datasets and Fig.~\ref{fig:patchtst} the PatchTST results. Per-horizon tables for $H=192$ and $336$ are in Appendix~\ref{app:extra}.
+
+\begin{figure*}[!tp]\centering
+\includegraphics[width=0.85\textwidth]{figs/fig_horizon.png}
+\caption{Relative change of test MSE versus the MSE loss as a function of the horizon (DLinear; $H=96$: 5 seeds, $H=192,336$: 3 seeds, $H=720$: 2 seeds). FreDF$^\dagger$ was run at $H=96$ and $720$ only.}\label{fig:horizon}
+\end{figure*}
+
+\begin{figure*}[!tp]\centering
+\includegraphics[width=0.9\textwidth]{figs/fig_datasets.png}
+\caption{Relative change of test MSE versus the MSE loss on six datasets (DLinear, $H=96$). The gains are large on ETTh2, moderate on ETTh1 and ETTm2, negligible on Electricity, and negative on Exchange-rate; on ETTm1 only WST-S improves on MSE.}\label{fig:datasets}
+\end{figure*}
+
+\begin{figure}[!htbp]\centering
+\includegraphics[width=\columnwidth]{figs/fig_patchtst.png}
+\caption{Test MSE with the PatchTST backbone ($H=96$, mean $\pm$ sd over 2 seeds).}\label{fig:patchtst}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering\caption{Test MSE on additional datasets, at $H=720$ and with PatchTST (S = seeds; best in bold).}\label{tab:extra}
+\scriptsize\setlength{\tabcolsep}{2.1pt}
+\begin{tabular}{lc ccccccc}
+\toprule
+Data & S & MSE & FreDF$^\dagger$ & Time-o1$^\dagger$ & DistDF$^\dagger$ & WST & WST-S & AR(2) \\
+\midrule
+\input{tables/extra.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Large-scale benchmark: eight datasets, RevIN and structure-aware losses}\label{sec:bench}
+Table~\ref{tab:bench} reports the eight-dataset benchmark (480 runs). Without RevIN, one of our variants is the best loss on 6 of the 8 datasets, and WST-AR(2)+WC has the best average rank (3.25 over datasets and 3.62 over the 24 dataset--seed blocks; Friedman $p=0.048$ and $1.2\times10^{-5}$). RevIN, which removes level shifts between training and test windows, shrinks all differences, but WST-AR(2)+WC again ranks first (2.88 and 3.02; $p=0.012$ and $3.0\times10^{-8}$) and ours is best on 6 of 8 datasets. Fig.~\ref{fig:benchrank} shows the average ranks. Table~\ref{tab:benchstats} gives the paired statistics. WST-AR(2)+WC is significantly better than MSE ($-$2.20\,\%, Holm $p=0.021$; with RevIN $-$0.61\,\%, 21/24, $p<0.001$), than PS loss and than DBLoss in both settings, and with RevIN also than Time-o1$^\dagger$ (21/24, $p=0.009$). Against FreDF$^\dagger$ it wins 18/24 pairs in both settings ($-$0.40 and $-$0.28\,\%) without reaching significance after Holm correction. The protocol matters: the average rank over the 24 blocks improves from 5.33 (plain WST-AR(2)) to 4.35 (+W) and 3.62 (+WC) without RevIN, and from 5.12 to 3.69 and 3.02 with RevIN. The largest gains occur on ETTh2 ($-12.8\,\%$ versus MSE without RevIN) and ETTm2 ($-2.7\,\%$); ETTm1 remains the hardest dataset, where FreDF$^\dagger$ is best in both settings and WST-AR(2)+WC is 1.5--1.9\,\% behind it, and on Exchange-rate Time-o1$^\dagger$ is best without RevIN. The seasonal extension WST-SAR does not improve on WST-AR(2) (average rank 6.17 and 6.08), and the simplified PS loss is the weakest method in both settings.
+
+\begin{table*}[!tp]
+\centering\caption{Eight-dataset benchmark (Kaggle re-execution of Notebook C): test MSE at $H=96$, mean over 3 seeds; best in bold, second underlined. The last row of each block is the average rank over the eight datasets. +W = MSE warm start, +WC = warm start and cool-down (Section~\ref{sec:protocol}); $^\dagger$ faithful port of the official loss; $^\S$ simplified re-implementation.}\label{tab:bench}
+\footnotesize\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{l ccccc ccccc}
+\toprule
+& \multicolumn{5}{c}{Baselines} & \multicolumn{5}{c}{Ours} \\
+\cmidrule(lr){2-6}\cmidrule(lr){7-11}
+Data & MSE & FreDF$^\dagger$ & Time-o1$^\dagger$ & PS$^\S$ & DBLoss$^\S$ & WST-S & AR(2) & AR(2)+W & AR(2)+WC & WST-SAR \\
+\midrule
+\input{tables/bench.tex}
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table}[!htbp]
+\centering\caption{Benchmark: paired change of test MSE (\%, negative = ours better) over 24 (dataset, seed) pairs, number of pairs won and Holm-adjusted Wilcoxon $p$ (correction over the five baselines).}\label{tab:benchstats}
+\scriptsize\setlength{\tabcolsep}{2.4pt}
+\begin{tabular}{lll cccc}
+\toprule
+Backbone & Ours & vs. & mean $\Delta$ & median $\Delta$ & won & $p_{\text{Holm}}$ \\
+\midrule
+\input{tables/bench_stats.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[!tp]\centering
+\includegraphics[width=0.92\textwidth]{figs/fig_bench_rank.png}
+\caption{Average rank of the ten losses and protocols over the 24 (dataset, seed) blocks of the benchmark (orange: ours, dark grey: MSE, light grey: other baselines; 1 = best).}\label{fig:benchrank}
+\end{figure*}
+
+\subsection{State-of-the-art backbones in Time-Series-Library}\label{sec:tslib}
+Table~\ref{tab:tslibstats} summarises the 347 TSLib runs (Section~\ref{sec:largeproto}); Table~\ref{tab:tslib} gives the test MSE and MAE per backbone and dataset averaged over the four horizons, Fig.~\ref{fig:tslib} the relative change against MSE, and Tables~\ref{tab:tslibfulla}--\ref{tab:tslibfullb} in Appendix~\ref{app:extra} every horizon. Over all 84 complete (backbone, dataset, horizon) settings, WST-AR(2)+WC has the best average rank (1.87, against 2.50 for FreDF, 2.76 for MSE and 2.87 for plain WST-AR(2); Friedman $p=1.0\times10^{-6}$), is the best loss in 35 settings (FreDF 20, WST-AR(2) 15, MSE 14), and lowers test MSE by 2.87\,\% relative to MSE (55/84, $p<0.001$) and by 2.47\,\% relative to FreDF (57/84, $p<0.001$); in MAE the changes are $-$2.33 and $-$1.19\,\%. With iTransformer it ranks first (1.56) and improves on MSE ($-$0.38\,\%, 17/24, $p=0.038$) and on FreDF ($-$2.69\,\%, 18/24, $p=0.004$). With TimeMixer it improves on MSE ($-$1.31\,\%, 17/24, $p=0.006$) and is on par with FreDF ($+$0.25\,\%). With the TSLib DLinear the gains are large ($-$9.58\,\% against MSE, 21/24; $-$2.74\,\% against FreDF, $p=0.010$) and concentrate on ETTh2, ETTm2 and Exchange-rate. PatchTST is the exception: with its official settings, which were tuned for the MSE, the MSE loss is best (rank 1.54); WST-AR(2)+WC is 2.41\,\% worse than MSE (no win; in 3 of the 12 settings validation selected the MSE solution and the results are identical) but 6.92\,\% better than FreDF (8/12, $p=0.064$), which degrades by 29\,\% on ETTm1. Without the protocol, plain WST-AR(2) is worse than MSE with iTransformer ($+$7.05\,\%) and PatchTST ($+$22.44\,\%), almost entirely on the 15-minute ETTm data (iTransformer ETTm1: $+26\,\%$), and the warm start and cool-down remove this failure (iTransformer ETTm1: $0.0\,\%$). This is the mechanism described in Section~\ref{sec:protocol}. The 24 iTransformer runs took 2,778 s with WST-AR(2)+WC, 2,477 s with MSE and 3,114 s with FreDF (all including early stopping).
+
+\begin{table*}[!tp]
+\centering\caption{Time-Series-Library with the official scripts (one seed): average rank of the four losses over all settings (1 = best), mean change of test MSE of WST-AR(2)+WC relative to MSE and FreDF (\%, number of settings won in parentheses) with Wilcoxon $p$, and number of settings in which WST-AR(2)+WC is the best loss.}\label{tab:tslibstats}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lc cccc cc cc c}
+\toprule
+& & \multicolumn{4}{c}{Average rank} & \multicolumn{2}{c}{WST-AR(2)+WC vs.\ MSE} & \multicolumn{2}{c}{vs.\ FreDF} & \\
+\cmidrule(lr){3-6}\cmidrule(lr){7-8}\cmidrule(lr){9-10}
+Backbone & Settings & MSE & FreDF & WST-AR(2) & WST-AR(2)+WC & $\Delta$ (won) & $p$ & $\Delta$ (won) & $p$ & best \\
+\midrule
+\input{tables/tslib_stats.tex}
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[!tp]
+\centering\caption{Time-Series-Library: test MSE and MAE averaged over $H\in\{96,192,336,720\}$ (best in bold). $^\ast$ no official script for this pair; the script of the same backbone for the closest dataset was used with the data arguments changed. PatchTST was completed on three datasets.}\label{tab:tslib}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{ll cccc cccc}
+\toprule
+& & \multicolumn{4}{c}{Test MSE} & \multicolumn{4}{c}{Test MAE} \\
+\cmidrule(lr){3-6}\cmidrule(lr){7-10}
+Backbone & Data & MSE & FreDF & WST-AR(2) & +WC & MSE & FreDF & WST-AR(2) & +WC \\
+\midrule
+\input{tables/tslib.tex}
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure}[!htbp]\centering
+\includegraphics[width=0.95\columnwidth]{figs/fig_tslib_heat.png}
+\caption{Time-Series-Library: change of test MSE relative to the MSE loss (\%, mean over the four horizons; blue = better than MSE). Without the warm start and cool-down, WST-AR(2) fails on the 15-minute ETTm data with iTransformer and PatchTST; with them (AR(2)+WC) the failure disappears.}\label{fig:tslib}
+\end{figure}
+
+\subsection{Validation of the theory on synthetic data}\label{sec:syn}
+To test whether the loss recovers known structure, labels were generated as a DLinear-representable signal plus errors drawn from a multivariate $t$ with AR(2) Toeplitz scale ($\kappa=(0.8,-0.3)$, scale 0.3, $\nu_0\in\{3,6,\infty\}$), with $n\in\{500,2000,8000\}$ training windows and 3 seeds (Table~\ref{tab:syn}, Fig.~\ref{fig:syn}). WST-AR(2) recovers the partial autocorrelations almost exactly ($\hat\kappa\approx(0.80,-0.30)$ for every $\nu_0$ and $n$), its correlation error falls from 2.2\,\% to 1.0\,\% as $n$ grows, and its learned $\nu$ tracks the truth ($\nu_0=3$: 2.9, 3.4, 3.5; $\nu_0=6$: 5.7, 6.9, 7.1 for $n=500,2000,8000$). With heavy-tailed errors ($\nu_0=3$, $n=2000$) the Student-$t$ losses come within 1.1--1.2\,\% of the oracle MSE, compared with 4.4\,\% for MSE and 1.8--2.0\,\% for the Gaussian likelihoods; with Gaussian errors they lose nothing (Theorem~\ref{thm:lik}). In contrast, the full-covariance model drives $\nu$ to its lower bound ($\approx2.1$--$2.4$) for every $\nu_0$, including Gaussian data, and over-estimates the scale; with 4,656 parameters it is not identifiable (Proposition~\ref{prop:cost}). The spectral model has a constant correlation error of about 11\,\%, because a circulant matrix cannot represent a Toeplitz covariance exactly.
+
+\begin{table}[!htbp]
+\centering\caption{Synthetic study ($n=2000$, 3 seeds): test MSE relative to the oracle, correlation error of $\hat\Sigma$, learned $\nu$ and learned PACF (truth: 0.8, $-0.3$).}\label{tab:syn}
+\scriptsize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{llcccc}
+\toprule
+$\nu_0$ & Loss & MSE/oracle & corr.\ err. & $\hat\nu$ & $\hat\kappa_1,\hat\kappa_2$ \\
+\midrule
+\input{tables/syn.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[!tp]\centering
+\includegraphics[width=0.95\textwidth]{figs/fig14_synthetic_recovery.png}
+\caption{Synthetic study with known ground truth: (a) learned $\nu$ versus training size, (b) error of the learned correlation matrix (log scale), (c) test MSE relative to the oracle.}\label{fig:syn}
+\end{figure*}
+
+\subsection{Qualitative examples}
+Fig.~\ref{fig:qual} shows two ETTh2 test windows (oil temperature). With clean training the three losses produce similar forecasts and, for these windows, FreDF$^\dagger$ is slightly more accurate in one of the two windows; WST-AR(2) additionally provides a 90\,\% predictive interval. With 30\,\% Cauchy-contaminated training, the MSE forecast becomes erratic (test MSE over the whole set 1.167 versus 0.363 clean for this seed), FreDF$^\dagger$ shows spikes (0.334 versus 0.290), while WST-AR(2) is unchanged (0.289 in both cases).
+
+\begin{figure*}[!tp]\centering
+\includegraphics[width=0.92\textwidth]{figs/fig_qualitative.png}
+\caption{Qualitative forecasts on ETTh2 (DLinear, seed 0) after clean (top) and 30\,\% Cauchy-contaminated training (bottom). Legend values are the MSE of the shown window.}\label{fig:qual}
+\end{figure*}
+
+\subsection{Computational cost}
+Table~\ref{tab:cost} reports the training cost per optimisation step on DLinear, measured in the Kaggle re-execution with the banded AR implementation. Relative to MSE a step costs 1.61 times as much with WST-AR(2), 1.27 with WST-S, 1.68 with the full WST and 1.16 with FreDF$^\dagger$; WST-SAR is 8.7 times slower because its recursion runs over a band of $s+2=26$ lags. An earlier version of this paper reported 7--9 times for all WST variants; that figure was an artefact of a dense implementation and a hidden re-compilation and is corrected here. With a GPU backbone the overhead is smaller still: the 24 iTransformer runs with WST-AR(2)+WC took 1.12 times as long as with MSE in total and less than with FreDF (Section~\ref{sec:tslib}). Inference cost is identical for all methods. Fig.~\ref{fig:cost} relates cost to accuracy: FreDF$^\dagger$ and WST-S are the most efficient accurate losses, and WST-AR(2) buys its robustness and predictive distribution at about 1.6 times the cost of an MSE step.
+
+\begin{figure}[!htbp]\centering
+\includegraphics[width=0.85\columnwidth]{figs/fig_cost.png}
+\caption{Mean test MSE over the four clean main settings (5 seeds, Kaggle re-run of Notebook C) versus training time per optimisation step (annotations: loss parameters per channel).}\label{fig:cost}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering\caption{Training cost per optimisation step on ETTh1 with DLinear (batch 32, Kaggle re-execution, banded AR whitening) and loss parameters per channel.}\label{tab:cost}
+\footnotesize
+\begin{tabular}{lccc}
+\toprule
+Loss & ms/step & relative to MSE & params/channel \\
+\midrule
+\input{tables/cost.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+%=====================================================================
+\FloatBarrier
+\section{Comparison with Base Papers}\label{sec:base}
+\subsection{Summary of the base papers}
+Table~\ref{tab:basesum} summarises the three base papers on which this work builds. All three come from the same group and form a chain: FreDF identifies the bias of MSE under label autocorrelation, Time-o1 generalises the decorrelating transform, and DistDF moves from marginal to joint alignment.
+
+\begin{table*}[!tp]
+\centering\caption{Summary of the base papers. Reported results$^*$ are taken from the original papers (ETTh1, $H=96$, input 96, MSE/MAE); they use other backbones and training budgets and are not directly comparable with our numbers.}\label{tab:basesum}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{P{2.3cm}P{2.6cm}P{3.1cm}P{2.0cm}P{1.0cm}P{2.3cm}P{3.0cm}}
+\toprule
+Paper (authors, year) & Problem addressed & Method & Datasets & Metrics & Reported result$^*$ & Key limitation \\
+\midrule
+FreDF \cite{wang2025fredf} (Wang \emph{et al.}, ICLR 2025) & DF with MSE is biased when labels are autocorrelated & $\ell_1$ alignment of rFFT coefficients mixed with MSE & ETT, ECL, Traffic, Weather, PEMS & MSE, MAE & iTransformer: 0.390/0.409 $\to$ 0.381/0.400$^*$ & Fourier decorrelation only asymptotic; no heavy tails; weight tuned per dataset \\
+Time-o1 \cite{wang2025timeo1} (Wang \emph{et al.}, NeurIPS 2025) & bias under arbitrary label covariance; many correlated tasks & align top-$K$ PCA components of standardised labels ($\ell_1$) + MSE & ETT, ECL, Traffic, Weather, PEMS & MSE, MAE & Fredformer: 0.377/0.396 $\to$ 0.368/0.391$^*$ & fixed basis fitted once; not robust to outliers (Table~\ref{tab:robust}) \\
+DistDF \cite{wang2026distdf} (Wang \emph{et al.}, ICLR 2026) & conditional-distribution mismatch of DF & joint (history, forecast) Bures--Wasserstein bound + MSE & ETT, ECL, Traffic, Weather, PEMS & MSE, MAE & Fredformer: 0.377/0.396 $\to$ 0.373/0.393$^*$ & Gaussian second moments; small weight; no predictive distribution \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Quantitative comparison}
+Table~\ref{tab:basequant} places the improvements reported in the base papers next to our re-implementations under a common protocol. Numbers marked $^*$ are copied from the original papers; all other numbers are our own runs with faithful ports of the official losses. The relative gains of our ports over MSE (FreDF$^\dagger$ $-2.6\%$ on ETTh1 DLinear, $-2.8\%$ with PatchTST) are close to those reported by the authors ($-2.3\%$ and $-2.4\%$), which supports the fidelity of the ports. On the backbone of the FreDF paper, iTransformer trained with the official TSLib script, the official FreDF objective improves on MSE by 0.9\,\% at $H=96$ and WST-AR(2)+WC by 1.4\,\% (last block of Table~\ref{tab:basequant}); over all four horizons and six datasets WST-AR(2)+WC is 2.69\,\% better than FreDF with this backbone (Section~\ref{sec:tslib}). Fig.~\ref{fig:basegain} visualises the comparison.
+
+\begin{figure}[!htbp]\centering
+\includegraphics[width=\columnwidth]{figs/fig_basegain.png}
+\caption{Improvement over the MSE-trained backbone on ETTh1 ($H=96$): gains reported in the base papers (hatched, other backbones) and our runs with DLinear and PatchTST.}\label{fig:basegain}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering\caption{Quantitative comparison on ETTh1, $H=96$ (input 96). $^*$ reported in the original paper; others: our runs (5 seeds for DLinear, 2 for PatchTST; last block: official TSLib script, one seed).}\label{tab:basequant}
+\scriptsize\setlength{\tabcolsep}{2.4pt}
+\begin{tabular}{llccc}
+\toprule
+Method & Backbone & MSE (DF $\to$ method) & MAE & $\Delta$ vs.\ DF \\
+\midrule
+FreDF$^*$ \cite{wang2025fredf} & iTransformer & 0.390 $\to$ 0.381 & 0.400 & $-2.3\%$ \\
+Time-o1$^*$ \cite{wang2025timeo1} & Fredformer & 0.377 $\to$ 0.368 & 0.391 & $-2.4\%$ \\
+DistDF$^*$ \cite{wang2026distdf} & Fredformer & 0.377 $\to$ 0.373 & 0.393 & $-1.1\%$ \\
+\midrule
+FreDF$^\dagger$ & DLinear & 0.3901 $\to$ 0.3798 & 0.3932 & $-2.6\%$ \\
+Time-o1$^\dagger$ & DLinear & 0.3901 $\to$ 0.3852 & 0.3988 & $-1.3\%$ \\
+DistDF$^\dagger$ & DLinear & 0.3901 $\to$ 0.3901 & 0.4051 & $0.0\%$ \\
+WST (ours) & DLinear & 0.3901 $\to$ \textbf{0.3771} & \textbf{0.3897} & $\mathbf{-3.3\%}$ \\
+WST-S (ours) & DLinear & 0.3901 $\to$ 0.3806 & 0.3930 & $-2.4\%$ \\
+WST-AR(2) (ours) & DLinear & 0.3901 $\to$ 0.3791 & 0.3915 & $-2.8\%$ \\
+\midrule
+FreDF$^\dagger$ & PatchTST & 0.3908 $\to$ 0.3798 & 0.4008 & $-2.8\%$ \\
+Time-o1$^\dagger$ & PatchTST & 0.3908 $\to$ 0.3823 & 0.4042 & $-2.2\%$ \\
+WST-S (ours) & PatchTST & 0.3908 $\to$ 0.3807 & 0.4035 & $-2.6\%$ \\
+WST-AR(2) (ours) & PatchTST & 0.3908 $\to$ \textbf{0.3757} & \textbf{0.3970} & $\mathbf{-3.9\%}$ \\
+\midrule
+FreDF (TSLib) & iTransformer & 0.3950 $\to$ 0.3915 & 0.4057 & $-0.9\%$ \\
+WST-AR(2)+WC (ours) & iTransformer & 0.3950 $\to$ \textbf{0.3893} & \textbf{0.4046} & $\mathbf{-1.4\%}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Methodological comparison}
+The base papers fix a decorrelating transform---the Fourier basis (FreDF), a PCA basis estimated once from the training labels (Time-o1) or Gaussian second moments of a mini-batch (DistDF)---and then measure an $\ell_1$ or Wasserstein discrepancy, mixed with MSE through a tuned weight. Our loss differs in four ways. (i) The transform is \emph{learned} jointly with the forecaster and adapts to the covariance of the actual forecast errors, not of the labels. (ii) It is a \emph{normalised likelihood}, so the log-determinant fixes the scale, no mixing weight is needed, and a predictive distribution is obtained. (iii) The Student-$t$ form gives a bounded, redescending influence of outlying windows (Theorems~\ref{thm:grad}--\ref{thm:if}), which none of the base losses has; this addresses their main failure under heavy-tailed noise. (iv) The AR($p$) structure gives an exact, three-parameter covariance model that is identifiable, whereas a full covariance is not (Section~\ref{sec:syn}).
+
+\subsection{Improvement analysis}
+Averaged over the eight main settings, WST-AR(2) lowers test MSE from 0.3437 to 0.3326 relative to Time-o1$^\dagger$ (absolute $-0.0111$, relative $-3.40\%$) and from 0.3508 to 0.3326 relative to DistDF$^\dagger$ ($-0.0182$, $-5.37\%$). Relative to FreDF$^\dagger$ the untuned difference is negligible (0.3330 versus 0.3326, $-0.10\%$, not significant), and the tuned difference is $-0.73\%$ (12/12 pairs). In MAE, WST-AR(2) improves on FreDF$^\dagger$ by 0.46\,\% (0.3659 to 0.3642). The ablation (Section~\ref{sec:ablation}) attributes most of the gain to the Student-$t$ likelihood and a further $\approx1\%$ to the correlated covariance; the largest gains arise where training residuals are heavy-tailed (ETTh2, excess kurtosis $\approx18$--$22$ on the training split versus $\approx2$ on the test split), under Cauchy contamination ($-11.3\%$ relative to FreDF$^\dagger$) and at long horizons ($-20\%$ at $H=720$ on ETTh2).
+
+\subsection{Fairness and limitations of the comparison}
+Most of our numbers are not directly comparable with those reported in the base papers: the authors use iTransformer, Fredformer or TimeBridge on GPUs with their own learning rates, batch sizes and epochs, whereas the main study shares small backbones (DLinear, MLP, PatchTST-style), one optimiser setting and at most 15 epochs. The TSLib study (Section~\ref{sec:tslib}) narrows this gap: it uses the official library, backbones and scripts, and changes only the loss. The ports were verified against the official formulas, but the authors' hyper-parameters were chosen for other backbones; to mitigate this, Section~\ref{sec:fair} tunes every method. DistDF's official weight makes it practically identical to MSE here, and even its tuned version remains 3.2--3.5\,\% behind; a better-suited configuration may exist. Our method does not outperform the base papers everywhere: FreDF$^\dagger$ is on par untuned, Time-o1$^\dagger$ is best on Exchange-rate, and on ETTm1 at $H=96$ a simplified FreDF-style loss and WST-S beat MSE while WST and WST-AR(2) do not (Table~\ref{tab:fix}).
+
+%=====================================================================
+\FloatBarrier
+\section{Ablation Study}\label{sec:ablation}
+\subsection{Design of the ablation study}
+Each component was removed, replaced or modified while everything else was kept fixed (560 runs in the original study and 500 in an independent re-execution). Table~\ref{tab:ablA} crosses two likelihoods with five covariance models; Table~\ref{tab:ablfac} gives the paired factor effects; Table~\ref{tab:ablBCD} varies $\nu$, removes the log-determinant and changes the AR order; Fig.~\ref{fig:abl} visualises the results.
+
+\begin{table*}[!tp]
+\centering\caption{Ablation A: likelihood $\times$ covariance (test MSE, 5 seeds, clean, $H=96$; last column: mean paired change versus MSE).}\label{tab:ablA}
+\footnotesize
+\begin{tabular}{llc cccc c}
+\toprule
+Likelihood & Covariance & Params/ch. & ETTh1 DLinear & ETTh1 MLP & ETTh2 DLinear & ETTh2 MLP & $\Delta$ vs.\ MSE (\%) \\
+\midrule
+\input{tables/abl_A.tex}
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table}[!htbp]
+\centering\caption{Paired factor effects (20 pairs; negative = first better).}\label{tab:ablfac}
+\footnotesize
+\begin{tabular}{lccc}
+\toprule
+Comparison & $\Delta$ (\%) & won & $p$ \\
+\midrule
+\multicolumn{4}{l}{\emph{Student-$t$ vs.\ Gaussian, same covariance}}\\
+\input{tables/abl_factors.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[!htbp]
+\centering\caption{Ablations B--D on ETTh2 DLinear (seeds 0--2): degrees of freedom, log-determinant and AR order; last column: mean change versus MSE over all four settings.}\label{tab:ablBCD}
+\scriptsize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{llcc}
+\toprule
+Block & Variant & ETTh2 DLinear & $\Delta$ vs.\ MSE (\%) \\
+\midrule
+\input{tables/abl_BCD.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[!tp]\centering
+\includegraphics[width=0.9\textwidth]{figs/fig12_ablation_lik_cov_ar.png}
+\caption{(A) Mean change of test MSE relative to the MSE loss for each likelihood--covariance pair; (D) effect of the AR order (dotted lines: full covariance).}\label{fig:abl}
+\end{figure*}
+
+\subsection{Effect of the likelihood}
+The Student-$t$ likelihood is the most important component. At the same covariance it lowers test MSE by 1.3\,\% (diagonal) to 4.9\,\% (full) relative to the Gaussian likelihood, in 15--19 of 20 pairs ($p\le0.012$). Every Student-$t$ variant improves on MSE ($-3.8$ to $-5.3\%$), whereas the Gaussian variants do not ($+0.6$ to $-2.4\%$) and are unstable on ETTh2.
+
+\subsection{Effect of the covariance structure}
+Within the Student-$t$ family, isotropic and diagonal $\Sigma$ are about 1\,\% worse than the full model (16/20 pairs, $p\le0.002$), while the spectral (49 parameters) and AR(2) (3 parameters) models match it. The two datasets differ: on ETTh2 most of the gain comes from the heavy-tailed likelihood (isotropic $t$ already reaches 0.2953 versus 0.3208 for MSE), on ETTh1 the correlation structure matters more (0.3811 for isotropic versus 0.3771 for full).
+
+\subsection{Effect of the degrees of freedom}
+On ETTh2 DLinear the error grows monotonically with $\nu$: 0.2917 ($\nu=3$), 0.2935 ($\nu=10$), 0.2979 ($\nu=30$), 0.3522 ($\nu=\infty$); a learned $\nu$ matches the best fixed value without tuning.
+
+\subsection{Effect of the log-determinant}
+Removing $\frac12\log|\Sigma|$ degrades the spectral model in 11/12 pairs ($p=0.001$) and raises the ETTh2 DLinear error of the full model from 0.2911 to 0.3160; the learned scale then grows throughout training (Appendix~\ref{app:mech}), as Theorem~\ref{thm:fisher}(c) predicts. The effect is smaller and not significant for AR(2).
+
+\subsection{Effect of the AR order}
+All orders $p\in\{1,2,4,8,16\}$ are within 4.8--5.3\,\% of MSE; $p=2$ is the best average choice, consistent with the learned PACF, which is dominated by lags 1 and 2 on all datasets (Appendix~\ref{app:mech}).
+
+Fig.~\ref{fig:abl2} in Appendix~\ref{app:extra} visualises blocks B, C and the contamination block of the ablation.
+
+
+\subsection{Independent re-execution and seasonal factor}
+Notebook D was re-executed on Kaggle (500 runs; 5 seeds for blocks A and E, 3 for the others). Table~\ref{tab:ablrerun} in Appendix~\ref{app:extra} reports the paired effects. The conclusions are unchanged: the Student-$t$ likelihood improves every covariance model ($-$1.34 to $-$4.52\,\%, $p\le0.01$), a structured covariance adds 1.3--1.6\,\% over the isotropic model ($p<0.001$), a learned $\nu$ is as good as the best fixed value, the log-determinant matters for the spectral model ($-$1.35\,\%, 11/12, $p<0.001$), and $p=2$ is a sufficient AR order. As Theorem~\ref{thm:lik} predicts, the Gaussian isotropic likelihood is equivalent to the MSE ($+$0.10\,\%, $p=0.96$). A new block G adds the seasonal factor of WST-SAR: it is slightly worse than WST-AR(2) ($+$0.36\,\%, 3/12, $p=0.034$), so daily seasonality in the errors is already absorbed by the forecaster and the lag-2 structure.
+
+
+\subsection{Effect of the training budget}
+With a fixed budget of 15 epochs and no early stopping (Appendix~\ref{app:extra}), MSE becomes 6\,\% worse, the Gaussian full model diverges in 6/12 runs, and the Student-$t$ variants are unchanged ($\pm0.1\%$) and 8.9--9.4\,\% better than MSE; the gains are therefore not an artefact of early stopping.
+
+%=====================================================================
+\FloatBarrier
+\section{Discussion}\label{sec:discussion}
+\subsection{Why the method works}
+Three mechanisms are supported by the evidence. First, the Student-$t$ weight $(\nu+H)/(\nu+\delta)$ down-weights windows whose residual is atypically large (Theorem~\ref{thm:fisher}(b)); this explains the large gains on ETTh2, whose training residuals have excess kurtosis 18--22, and the immunity to Cauchy noise. Second, the learned covariance concentrates the gradient on directions in which the errors are not explained by neighbouring steps; whitened residuals have off-diagonal correlation 0.02--0.12 versus 0.21--0.44 raw. Notably, the \emph{raw} correlation of the forecast errors is not reduced (0.216 versus 0.212 for MSE on ETTh1), so the loss changes which errors the network concentrates on, not the dependence of its errors. Third, the log-determinant keeps the scale finite, which makes the loss self-normalising and free of a mixing weight. Fourth, the TSLib study shows when the likelihood alone is not enough: if the errors are close to a unit root (15-minute data), whitening is nearly differencing and the forecast level is weakly identified; the warm start and cool-down restore it while keeping the benefit of the likelihood elsewhere.
+
+\subsection{Practical implications}
+WST-AR(2) adds three parameters per channel, needs no loss-weight tuning, leaves inference unchanged, is robust to heavy-tailed label noise and provides calibrated predictive intervals. We recommend it with the warm start and cool-down, which cost at most four MSE epochs and made it the best-ranked loss in both large-scale evaluations. It is therefore attractive when training data contain anomalies or sensor faults and when uncertainty estimates are needed.
+
+\subsection{Strengths}
+The main strength of the approach is that it is an exact likelihood, so its robustness and its scale estimate follow from proofs rather than from tuning. The empirical evidence is consistent with this: across paired seeds the WST variants improve on three state-of-the-art losses with Holm-corrected significance, an independent re-execution reproduces the results, they recover the known error structure on synthetic data, and WST-AR(2)+WC is the best-ranked loss on an eight-dataset benchmark with ten losses and across 84 settings of four state-of-the-art backbones run with the official TSLib scripts. Because WST-AR(2) adds only three parameters per channel and leaves inference unchanged, these benefits come without a change of architecture.
+
+\subsection{Limitations and failure cases}
+(i) The gains are dataset-dependent: large on ETTh2, ETTm2 and at long horizons, small on Electricity, Traffic and Weather, and ETTm1 remains the hardest case, where FreDF$^\dagger$ is best in the benchmark and WST-AR(2)+WC is 1.5--1.9\,\% behind it. On 15-minute data the plain likelihood can even hurt strongly (iTransformer ETTm1 $+26\%$); the warm start and cool-down remove this failure, but the method should not be used without them. On Exchange-rate, a near random walk with a strong train--test shift, results are mixed. (ii) With PatchTST and its MSE-tuned official settings no alternative loss beats the MSE; WST-AR(2)+WC is 2.4\,\% behind it (but 6.9\,\% ahead of FreDF), and PatchTST could be completed on only three datasets within the GPU budget. (iii) The margin over FreDF is small: significant in the TSLib study ($-2.47\%$, $p<0.001$) and after tuning, but not after Holm correction in the benchmark ($-0.3$ to $-0.4\%$, 18/24 pairs). (iv) The TSLib study uses one seed per setting, the library default. (v) The full-covariance model is not identifiable: its $\nu$ collapses and its intervals are mis-calibrated. (vi) The seasonal extension WST-SAR brings no gain and is 8.7 times slower per step. (vii) Training costs about 1.3--1.7 times as much per step as MSE.
+
+\subsection{Threats to validity}
+Internal validity is limited by the fact that the base-paper losses were ported and run with the authors' weights on backbones other than those used in the original papers; the fair-tuning study reduces this risk but cannot exclude a better configuration of a baseline. External validity now covers eight datasets and seven backbones (four in JAX and four in TSLib, DLinear in both), but only one input length; Electricity and Traffic were run with every fourth window and 200 channels in the benchmark and not in TSLib. Statistical conclusion validity is weaker outside the main study, where three or fewer seeds were used (one in TSLib, where the settings rather than the seeds are the unit of the tests) and $p$-values are Holm-corrected within each table only. Finally, regarding construct validity, all metrics are computed on standardised data, which is the convention for these benchmarks but hides differences in the original units.
+
+\subsection{Were the research gaps and objectives met?}\label{sec:met}
+Table~\ref{tab:met} summarises, for every gap of Section~\ref{sec:gaps} and every objective of this study, whether it was met and which result supports the verdict. Gap G1 is met: the WST loss combines learned decorrelation with a heavy-tailed likelihood, whitening reduces the off-diagonal correlation of the residuals from 0.21--0.44 to 0.02--0.12, and the benefit is largest exactly where the residuals are heavy-tailed (ETTh2, Cauchy contamination). Gap G2 is largely met, because the loss is an exact likelihood whose properties are proved in Theorems~\ref{thm:lik}--\ref{thm:fisher} and Propositions~\ref{prop:ar}--\ref{prop:cost} and which contains MSE, a Whittle-weighted Fourier loss and the QDF quadratic as special cases; it does not, however, recover structure-aware losses such as PS loss or DBLoss. Gap G3 is met, since the loss has no mixing weight and the degrees of freedom are learned (3.97 on ETTh2 and 8.46 on ETTh1), so the amount of robustness adapts to the data. Gap G4 is not met: our analysis is asymptotic and assumes stationarity. Gap G5 is largely met: the evaluation adds statistical testing, fair tuning, contamination, probabilistic scores, cost and failure cases, an eight-dataset benchmark with structure-aware baselines, and four state-of-the-art backbones under the official TSLib protocol; multiple seeds for the TSLib study and the largest datasets in TSLib remain open.
+
+\begin{table*}[!tp]
+\centering\caption{Status of the research gaps (G1--G5, Section~\ref{sec:gaps}) and objectives (O1--O4) after this study.}\label{tab:met}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{P{0.7cm}P{4.6cm}P{1.6cm}P{9.6cm}}
+\toprule
+Item & Description & Status & Evidence in this paper \\
+\midrule
+G1 & Decorrelation beyond the Gaussian case; no protection against heavy-tailed labels & Met & whitened corr.\ 0.02--0.12 vs 0.21--0.44 raw (App.~\ref{app:mech}); Student-$t$ vs Gaussian $-1.3$ to $-4.9\%$ (Table~\ref{tab:ablfac}); 30\,\% Cauchy: $-11.3\%$ vs FreDF$^\dagger$, $-59.8\%$ vs MSE (Table~\ref{tab:robust}) \\
+G2 & No unified, theory-backed objective & Largely met & exact likelihood; Theorems~\ref{thm:lik}--\ref{thm:fisher}, Propositions~\ref{prop:ar}--\ref{prop:cost}; MSE, Whittle-Fourier and QDF losses as special cases (Sec.~\ref{sec:fromto}); structure-aware losses not covered \\
+G3 & Mixing weights tuned per dataset without principle & Met & no mixing weight; learned $\nu$ (3.97 on ETTh2, 8.46 on ETTh1); learned $\nu$ matches the best fixed value (Table~\ref{tab:ablBCD}) \\
+G4 & Risk bounds for dependent, non-stationary data & Not met & analysis is asymptotic and assumes stationarity; left to future work \\
+G5 & Narrow evaluation & Largely met & 8 datasets, 7 backbones incl.\ iTransformer, PatchTST, TimeMixer in TSLib, $H$ up to 720, PS loss and DBLoss, Holm-corrected tests, Friedman tests, fair tuning, contamination, probabilistic scores, cost, synthetic ground truth (Tables~\ref{tab:bench}, \ref{tab:tslibstats}); one seed in TSLib \\
+\midrule
+O1 & Single-level loss that learns the horizon dependence with the forecaster & Met & WST family trained in one level (Algorithm~\ref{alg:wst}); WST-AR(2) $-5.41\%$ vs MSE, $-3.40\%$ vs Time-o1$^\dagger$, $-5.37\%$ vs DistDF$^\dagger$ over 40 paired runs (Table~\ref{tab:paired}), reproduced on Kaggle ($-$5.06, $-$2.94, $-$5.02\,\%) \\
+O2 & Robustness with bounded influence, no mixing weight & Met & Theorems~\ref{thm:grad}--\ref{thm:if}; WST variants change by at most 0.4\,\% under 30\,\% Cauchy noise (Table~\ref{tab:robust}) \\
+O3 & Statistically cheap covariance with formal guarantees & Met & AR(2): 3 parameters per channel, exact whitening (Prop.~\ref{prop:ar}); $\hat\kappa\approx(0.80,-0.30)$ recovered on synthetic data (Table~\ref{tab:syn}); full model shown to be non-identifiable \\
+O4 & Broad, fair evaluation against faithful base-paper ports & Met & ports equal official formulas within $10^{-6}$; parity with FreDF$^\dagger$ untuned ($-0.10\%$, n.s.) and $-0.73\%$ after tuning (12/12, Holm $p=0.006$); best average rank in the benchmark and in TSLib ($-2.47\%$ vs FreDF over 84 settings, $p<0.001$); lowest CRPS (0.2877 vs 0.2926); failures (ETTm1, PatchTST, plain likelihood on 15-min data) reported; training 1.3--1.7$\times$ per step \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+The four objectives were therefore met. The main open points are a non-asymptotic analysis for dependent data (G4), a full explanation of the remaining gap to FreDF on ETTm1, and a multi-seed TSLib study that includes Electricity and Traffic.
+
+%=====================================================================
+\section{Conclusion and Future Work}\label{sec:conclusion}
+This paper introduced whitened Student-$t$ losses that learn the horizon covariance and the tail heaviness of multi-step forecast errors jointly with the forecaster. Theory shows that they are exact likelihoods with bounded influence, and that the AR($p$) variant is an exact, three-parameter covariance model. Combined with a two-epoch MSE warm start and cool-down, which keeps model selection aligned with the MSE metric, WST-AR(2) was the best-ranked loss on an eight-dataset benchmark with ten losses and across 84 settings of iTransformer, PatchTST, TimeMixer and DLinear trained with the official Time-Series-Library scripts, where it improved on MSE by 2.87\,\% and on FreDF by 2.47\,\%. Experiments further show consistent improvements over MSE, Time-o1 and DistDF in paired studies that an independent re-execution reproduced, strong robustness to heavy-tailed label noise and better calibrated predictive distributions. The gains are dataset- and backbone-dependent: ETTm1 remains the hardest dataset, and with PatchTST under its MSE-tuned settings the MSE loss stays best. Future work will (i) complete the TSLib study with several seeds, PatchTST on all datasets, Electricity and Traffic, (ii) derive non-asymptotic risk bounds for dependent data, (iii) replace validation-MSE early stopping by validation likelihood, (iv) study why the remaining gap to FreDF on ETTm1 persists, for example with time-varying covariance models, and (v) combine the WST likelihood with frequency-domain objectives such as FreDF.
+
+%=====================================================================
+\section*{Declarations}
+\textbf{Data and code availability.} All datasets are public: ETT from the ETDataset repository (\url{https://github.com/zhouhaoyi/ETDataset}), Exchange-rate, Electricity and Traffic from the LSTNet repository (\url{https://github.com/laiguokun/multivariate-time-series-data}), and Weather (with mirrors of the others) from the Time-Series-Library dataset collection on Hugging Face (\texttt{thuml/Time-Series-Library}). The complete code (library, experiment scripts, the notebooks of the study including the TSLib notebook F and the PyTorch port \texttt{wst\_loss\_torch.py}, raw per-run results and analysis scripts) is provided as supplementary material; repository link: [to be added].
+
+\textbf{Conflict of interest.} The authors declare no conflict of interest.
+
+\textbf{Funding.} This work received no external funding.
+
+\textbf{Use of AI-assisted tools.} An AI assistant (Claude, Anthropic) was used extensively for implementing the code, orchestrating and running the experiments, analysing the results and drafting the text of this paper. The authors designed the study, reviewed and verified the code, the results and the text, and take full responsibility for the content. [Authors: adjust this statement to describe your actual use.]
+
+\section*{Acknowledgment}
+[To be completed: course instructor, supervisor.]
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+%=====================================================================
+\appendices
+\section{Proofs}\label{app:proofs}
+This appendix gives complete proofs of the results in Section~\ref{sec:theory}. Throughout, $r=y-\hat y\in\R^H$ is the residual of one window and channel, $\Sigma=LL^\T$ with $L$ lower-triangular and $L_{ii}>0$, $z=L^{-1}r$ is the whitened residual, and $\delta=\|z\|^2=r^\T\Sigma^{-1}r$ is the squared Mahalanobis distance. Each proof is split into short steps; a filled square marks its end.
+
+\subsection{Proof of Theorem~\ref{thm:lik}}
+
+\noindent\textit{Step 1: scale-mixture representation.} Let $g\sim\mathcal N(0,I_H)$ and $s\sim\mathrm{Gamma}(\frac\nu2,\text{rate }\frac\nu2)$ be independent and set $r=\Sigma^{1/2}g/\sqrt s$. Conditionally on $s$, $r\sim\mathcal N(0,\Sigma/s)$, so
+\begin{align*}
+p(r\mid s)&=\Big(\frac{s}{2\pi}\Big)^{H/2}|\Sigma|^{-1/2}\exp\!\Big(-\frac{s\,\delta}{2}\Big),\\
+p(s)&=\frac{(\nu/2)^{\nu/2}}{\Gamma(\nu/2)}\,s^{\nu/2-1}e^{-\nu s/2}.
+\end{align*}
+
+\medskip
+\noindent\textit{Step 2: integrating out the scale.} The integrand is an unnormalised Gamma density in $s$ with shape $\frac{\nu+H}{2}$ and rate $\frac{\nu+\delta}{2}$. Hence
+\begin{align*}
+p(r)&=\int_0^\infty p(r\mid s)\,p(s)\,ds\\
+&=\frac{(\nu/2)^{\nu/2}}{\Gamma(\frac\nu2)(2\pi)^{H/2}|\Sigma|^{1/2}}\int_0^\infty s^{\frac{\nu+H}{2}-1}e^{-s\frac{\nu+\delta}{2}}ds\\
+&=\frac{(\nu/2)^{\nu/2}\,\Gamma(\frac{\nu+H}{2})}{\Gamma(\frac\nu2)(2\pi)^{H/2}|\Sigma|^{1/2}}\Big(\frac{\nu+\delta}{2}\Big)^{-\frac{\nu+H}{2}}\\
+&=\frac{\Gamma(\frac{\nu+H}{2})}{\Gamma(\frac{\nu}{2})(\nu\pi)^{H/2}|\Sigma|^{1/2}}\Big(1+\frac{\delta}{\nu}\Big)^{-\frac{\nu+H}{2}},
+\end{align*}
+which is the multivariate Student-$t$ density $t_\nu(0,\Sigma)$.
+
+\medskip
+\noindent\textit{Step 3: negative log-likelihood.} Since $|\Sigma|=\prod_i L_{ii}^2$, we have $\frac12\log|\Sigma|=\sum_i\log L_{ii}$, and
+\begin{align*}
+-\log p(r)&=\frac{\nu+H}{2}\log\Big(1+\frac{\|z\|^2}{\nu}\Big)+\sum_{i=1}^{H}\log L_{ii}\\
+&\quad+\log\Gamma\Big(\frac\nu2\Big)-\log\Gamma\Big(\frac{\nu+H}{2}\Big)\\
+&\quad+\frac H2\log\nu+\frac H2\log\pi .
+\end{align*}
+Dividing by $H$ gives exactly Eq.~\eqref{eq:wst} plus the constant $\frac12\log\pi$.
+
+\medskip
+\noindent\textit{Step 4: Gaussian limit.} Fix $z$. Using $\log(1+x)=x-\frac{x^2}{2}+O(x^3)$ with $x=\|z\|^2/\nu$,
+\begin{align*}
+\frac{\nu+H}{2}\log\Big(1+\frac{\|z\|^2}{\nu}\Big)
+&=\frac{\nu+H}{2}\Big(\frac{\|z\|^2}{\nu}-\frac{\|z\|^4}{2\nu^2}+O(\nu^{-3})\Big)\\
+&\longrightarrow\frac12\|z\|^2\qquad(\nu\to\infty).
+\end{align*}
+The remaining $\nu$-dependent terms do not involve $z$. By Stirling's formula, $\log\Gamma(x+a)-\log\Gamma(x)=a\log x+O(1/x)$; with $x=\frac\nu2$ and $a=\frac H2$,
+\begin{align*}
+&\log\Gamma\Big(\frac\nu2\Big)-\log\Gamma\Big(\frac{\nu+H}{2}\Big)+\frac H2\log\nu\\
+&\quad=-\frac H2\log\frac\nu2+\frac H2\log\nu+O(\nu^{-1})\longrightarrow\frac H2\log 2 .
+\end{align*}
+Hence $H(\ell_T-\ell_G)\to\frac H2\log2$, a constant independent of $z$, so the Gaussian loss $\ell_G$ is the limiting case. \hfill$\blacksquare$
+
+\subsection{Proof of Theorem~\ref{thm:grad}}
+
+\noindent\textit{Step 1: gradient.} By the chain rule,
+\begin{equation*}
+\nabla_z\rho_T(z)=\frac{\nu+H}{2}\cdot\frac{2z/\nu}{1+\|z\|^2/\nu}=\frac{(\nu+H)\,z}{\nu+\|z\|^2},
+\end{equation*}
+so that $\|\nabla_z\rho_T(z)\|=g(\|z\|)$ with
+\begin{equation*}
+g(u)=\frac{(\nu+H)\,u}{\nu+u^2},\qquad u\ge0 .
+\end{equation*}
+
+\medskip
+\noindent\textit{Step 2: maximum.} The derivative
+\begin{equation*}
+g'(u)=\frac{(\nu+H)(\nu-u^2)}{(\nu+u^2)^2}
+\end{equation*}
+is positive for $u<\sqrt\nu$ and negative for $u>\sqrt\nu$. The unique maximum is therefore at $u=\sqrt\nu$, with $g(\sqrt\nu)=(\nu+H)/(2\sqrt\nu)$.
+
+\medskip
+\noindent\textit{Step 3: redescending tail.} Since $g(u)\le(\nu+H)/u$, the gradient norm tends to zero as $\|z\|\to\infty$. For the Gaussian/MSE loss $\rho_G=\frac12\|z\|^2$ the gradient is $z$ itself, whose norm grows linearly. \hfill$\blacksquare$
+
+\subsection{Proof of Theorem~\ref{thm:if}}
+
+\noindent\textit{Step 1: score function.} Because $z=L^{-1}(y-\hat y)$, we have $\partial z/\partial\hat y=-L^{-1}$. With $J=\partial\hat y/\partial\beta$, the gradient of the per-sample loss with respect to the model parameters is
+\begin{equation*}
+\psi(x,y;\beta)=\nabla_\beta\,\rho_T(z)=-J^\T L^{-\T}\,\nabla_z\rho_T(z).
+\end{equation*}
+
+\medskip
+\noindent\textit{Step 2: first-order condition.} The minimiser $\beta_\epsilon$ of the expected loss under $(1-\epsilon)P_0+\epsilon\,\delta_{(x_0,y_0)}$ satisfies
+\begin{equation*}
+(1-\epsilon)\,\mathbb E_{P_0}\big[\psi(x,y;\beta_\epsilon)\big]+\epsilon\,\psi(x_0,y_0;\beta_\epsilon)=0 .
+\end{equation*}
+
+\medskip
+\noindent\textit{Step 3: differentiation at $\epsilon=0$.} Differentiating with respect to $\epsilon$ and evaluating at $\epsilon=0$ gives
+\begin{equation*}
+-\mathbb E_{P_0}\big[\psi(\beta_0)\big]+M\,\frac{d\beta_\epsilon}{d\epsilon}\Big|_0+\psi(x_0,y_0;\beta_0)=0,
+\end{equation*}
+where $M=\mathbb E_{P_0}[\partial\psi/\partial\beta(\beta_0)]$ is the Hessian of the expected loss at $\beta_0$, and $\mathbb E_{P_0}[\psi(\beta_0)]=0$ because $\beta_0$ is a stationary point. Since $M$ is assumed positive definite,
+\begin{align*}
+\frac{d\beta_\epsilon}{d\epsilon}\Big|_0&=-M^{-1}\psi(x_0,y_0;\beta_0)\\
+&=M^{-1}J^\T L^{-\T}\,\nabla_z\rho_T(z_0).
+\end{align*}
+
+\medskip
+\noindent\textit{Step 4: boundedness.} By Theorem~\ref{thm:grad},
+\begin{equation*}
+\Big\|\frac{d\beta_\epsilon}{d\epsilon}\Big|_0\Big\|\le\|M^{-1}\|\,\|J\|\,\|L^{-1}\|\,\frac{\nu+H}{2\sqrt\nu},
+\end{equation*}
+and the influence tends to zero as $\|z_0\|\to\infty$ (for bounded $J$). For MSE ($\Sigma=I$, $\rho=\frac12\|z\|^2$) the same derivation gives $M^{-1}J^\T(y_0-\hat y_0)$, which grows linearly with the outlier. \hfill$\blacksquare$
+
+\subsection{Proof of Theorem~\ref{thm:fisher}}
+
+\noindent\textit{Part (a): fixed point.} With $\nu$ fixed and constants dropped, the per-sample loss as a function of $\Sigma$ is
+\begin{equation*}
+f(\Sigma)=\frac{\nu+H}{2}\log\Big(1+\frac{\delta}{\nu}\Big)+\frac12\log|\Sigma|,
+\end{equation*}
+with $\delta=r^\T\Sigma^{-1}r$. Using the matrix derivatives $\partial\delta/\partial\Sigma=-\Sigma^{-1}rr^\T\Sigma^{-1}$ and $\partial\log|\Sigma|/\partial\Sigma=\Sigma^{-1}$,
+\begin{equation*}
+\frac{\partial f}{\partial\Sigma}=-\frac12\,\frac{\nu+H}{\nu+\delta}\,\Sigma^{-1}rr^\T\Sigma^{-1}+\frac12\,\Sigma^{-1}.
+\end{equation*}
+Setting the expectation to zero and multiplying by $\Sigma$ from the left and the right yields the fixed-point equation
+\begin{equation*}
+\Sigma=\mathbb E\Big[\frac{\nu+H}{\nu+\delta}\,rr^\T\Big]=\mathbb E\big[w(\delta)\,rr^\T\big].
+\end{equation*}
+
+\medskip
+\noindent\textit{Fisher consistency.} Up to a constant, $f(\Sigma)=-\log p_\Sigma(r)$ with $p_\Sigma$ the $t_\nu(0,\Sigma)$ density of Theorem~\ref{thm:lik}. If $r\sim t_\nu(0,\Sigma_0)$ and the derivative is taken at $\Sigma_0$, then $\mathbb E_{\Sigma_0}[\partial f/\partial\Sigma]=-\int\partial_\Sigma p_{\Sigma_0}(r)\,dr=-\partial_\Sigma\!\int p_{\Sigma_0}(r)\,dr=-\partial_\Sigma 1=0$, so the true $\Sigma_0$ solves the fixed-point equation.
+
+\medskip
+\noindent\textit{Part (b): majorisation.} For $u,u_0\ge0$, concavity of $\log$ gives the tangent-line bound
+\begin{equation*}
+\log(1+u)\le\log(1+u_0)+\frac{u-u_0}{1+u_0},
+\end{equation*}
+with equality at $u=u_0$. Taking $u=\delta/\nu$ and $u_0=\delta_k/\nu$ at the current iterate $k$,
+\begin{equation*}
+\frac{\nu+H}{2}\log\Big(1+\frac{\delta}{\nu}\Big)\le c_k+\frac12\,w_k\,\delta,
+\end{equation*}
+where $w_k=(\nu+H)/(\nu+\delta_k)$. The right-hand side is a weighted least-squares loss $Q_k$ that touches $\ell_T$ at the current iterate. Decreasing $Q_k$ therefore gives $\ell_T^{(k+1)}\le Q_k^{(k+1)}\le Q_k^{(k)}=\ell_T^{(k)}$, so alternating updates are monotone.
+
+\medskip
+\noindent\textit{Part (c): role of the log-determinant.} Replace $L$ by $aL$ with $a>0$. Then $\delta\mapsto\delta/a^2$ and $\sum_i\log L_{ii}\mapsto\sum_i\log L_{ii}+H\log a$, so, up to a constant,
+\begin{equation*}
+\varphi(a)=\frac{\nu+H}{2}\log\Big(1+\frac{\delta}{\nu a^2}\Big)+H\log a .
+\end{equation*}
+Without the term $H\log a$, $\varphi$ is strictly decreasing in $a$ for $\delta>0$ and tends to $0$ as $a\to\infty$; the infimum is not attained and $\Sigma$ grows without bound. With the term, $\varphi(a)\approx-\nu\log a\to+\infty$ as $a\to0$ and $\varphi(a)\to+\infty$ as $a\to\infty$. Setting
+\begin{equation*}
+\varphi'(a)=-\frac{(\nu+H)\,\delta}{a(\nu a^2+\delta)}+\frac Ha=0
+\end{equation*}
+gives $a^2=\delta/H$, a finite minimiser at which the rescaled whitened residual satisfies $\|z/a\|^2/H=1$. \hfill$\blacksquare$
+
+\subsection{Proof of Proposition~\ref{prop:ar}}
+
+\noindent\textit{Step 1: one-step conditionals.} Let $(r_t)$ be a zero-mean stationary Gaussian AR($p$) process and $m_t=\min(t-1,p)$. For $t>p$, $r_t$ depends on its past only through the last $p$ values, so the best predictor is the AR($p$) predictor with innovation variance $v_p$. For $t\le p$, only $t-1$ past values are observed, and the best linear predictor from them is the Durbin--Levinson predictor of order $t-1$ (Eq.~\eqref{eq:dl}) with error variance $v_{t-1}$. In both cases
+\begin{equation*}
+r_t\mid r_{1:t-1}\;\sim\;\mathcal N\Big(\sum_{j=1}^{m_t}\phi^{(m_t)}_j r_{t-j},\;v_{m_t}\Big).
+\end{equation*}
+
+\medskip
+\noindent\textit{Step 2: factorisation.} By the chain rule of probability, with $z_t$ as in Eq.~\eqref{eq:ar},
+\begin{align*}
+p(r_1,\dots,r_H)&=\prod_{t=1}^{H}p(r_t\mid r_{1:t-1})\\
+&=\prod_{t=1}^{H}(2\pi v_{m_t})^{-1/2}\exp\!\Big(-\frac{z_t^2}{2}\Big).
+\end{align*}
+
+\medskip
+\noindent\textit{Step 3: identification of the Cholesky factor.} Define the lower-triangular matrix $B$ by
+\begin{align*}
+B_{tt}&=\frac{1}{\sqrt{v_{m_t}}},\\
+B_{t,t-j}&=-\frac{\phi^{(m_t)}_j}{\sqrt{v_{m_t}}}\qquad(1\le j\le m_t),
+\end{align*}
+and $B_{ts}=0$ otherwise, so that $z=Br$. Comparing with the $\mathcal N(0,\Sigma)$ density for all $r$ gives $\Sigma^{-1}=B^\T B$ and $\log|\Sigma|=-2\log|B|=\sum_t\log v_{m_t}$. Because $B$ is lower-triangular with positive diagonal, so is $B^{-1}$, and uniqueness of the Cholesky factorisation gives $L=B^{-1}$.
+
+\medskip
+\noindent\textit{Step 4: banded precision.} $B_{ts}=0$ whenever $t-s>p$, hence $(\Sigma^{-1})_{ij}=\sum_t B_{ti}B_{tj}=0$ whenever $|i-j|>p$, i.e.\ $\Sigma^{-1}$ is $p$-banded. The Student-$t$ loss uses $\Sigma$ only through $\delta=\|Br\|^2$ and $\log|\Sigma|$, so the result carries over to WST-AR($p$) unchanged. For $\kappa\in(-1,1)^p$ all $v_m=v_0\prod_{j\le m}(1-\kappa_j^2)$ are positive, so $B$ is always well defined. \hfill$\blacksquare$
+
+\subsection{Proof of Proposition~\ref{prop:cost}}
+
+\noindent\textit{Step 1: local expansion of the KL divergence.} Let $\theta_0\in\R^d$ be the true parameter and $I$ the per-observation Fisher information. Because $\mathrm{KL}(p_{\theta_0}\|p_\theta)$ has a minimum of zero at $\theta_0$ with Hessian $I$,
+\begin{align*}
+\mathrm{KL}(p_{\theta_0}\,\|\,p_\theta)&=\frac12(\theta-\theta_0)^\T I\,(\theta-\theta_0)\\
+&\quad+O\big(\|\theta-\theta_0\|^3\big).
+\end{align*}
+
+\medskip
+\noindent\textit{Step 2: covariance of the estimator.} For a regular model, the maximum-likelihood estimator from $n$ independent observations satisfies $\sqrt n(\hat\theta-\theta_0)\to\mathcal N(0,I^{-1})$, so $\mathbb E[(\hat\theta-\theta_0)(\hat\theta-\theta_0)^\T]=I^{-1}/n+o(1/n)$.
+
+\medskip
+\noindent\textit{Step 3: expected excess.} Taking expectations in Step 1 (assuming uniform integrability),
+\begin{align*}
+\mathbb E\big[\mathrm{KL}(p_{\theta_0}\,\|\,p_{\hat\theta})\big]&=\frac12\,\mathrm{tr}\Big(I\cdot\frac{I^{-1}}{n}\Big)+o\Big(\frac1n\Big)\\
+&=\frac{d}{2n}+o\Big(\frac1n\Big).
+\end{align*}
+With $H=96$ this is $4{,}656/(2n)$ for the full Cholesky model and $3/(2n)$ for WST-AR(2). \hfill$\blacksquare$
+
+\clearpage
+\onecolumn
+\section{Additional results}\label{app:extra}
+\begin{table}[!htbp]
+\centering\caption{Test MAE corresponding to Table~\ref{tab:main} (5 seeds).}\label{tab:mae}
+\footnotesize
+\begin{tabular}{lll ccccccc}
+\toprule
+Training & Data & Backbone & MSE & FreDF$^\dagger$ & Time-o1$^\dagger$ & DistDF$^\dagger$ & WST & WST-S & WST-AR(2) \\
+\midrule
+\input{tables/main_mae.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[!htbp]
+\centering\caption{Kaggle re-execution of the ablation (Notebook D): paired change of test MSE (\%, negative = first better), pairs won and Wilcoxon $p$.}\label{tab:ablrerun}
+\scriptsize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lccc}
+\toprule
+Comparison & $\Delta$ (\%) & won & $p$ \\
+\midrule
+\input{tables/abl_rerun.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!htbp]\centering
+\includegraphics[width=0.9\textwidth]{figs/fig13_ablation_nu_logdet_contam.png}
+\caption{Ablation: (B) fixed versus learned degrees of freedom (full $\Sigma$); (C) effect of removing the log-determinant for each covariance model; (E) relative test MSE after training on 10\,\% contaminated labels for Gaussian (grey) and Student-$t$ (orange) losses.}\label{fig:abl2}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering\caption{Tuned methods: test MSE (seeds 0--2) with the configuration selected on validation MSE.}\label{tab:tuned}
+\scriptsize\setlength{\tabcolsep}{2.2pt}
+\begin{tabular}{ll ccccccc}
+\toprule
+Data & Model & MSE & FreDF$^\dagger$ & Time-o1$^\dagger$ & DistDF$^\dagger$ & WST & WST-S & AR(2) \\
+\midrule
+\input{tables/tuned.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[!htbp]
+\centering\caption{Longer horizons and ETTm1 (3 seeds, clean): MSE loss and WST variants (relative change in parentheses). These runs predate the official-loss ports and were compared only with a simplified FreDF-style loss, so baselines other than MSE are omitted.}\label{tab:ext}
+\scriptsize\setlength{\tabcolsep}{2pt}
+\begin{tabular}{lcl cccc}
+\toprule
+Data & $H$ & Model & MSE & WST & WST-S & WST-AR(2) \\
+\midrule
+\input{tables/ext.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[!htbp]
+\centering\caption{Fixed training budget (15 epochs, last-epoch model) versus early stopping (seeds 0--2, all four settings).}\label{tab:fixed}
+\scriptsize\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{lccccc}
+\toprule
+Loss & early stop & fixed (mean) & fixed (median) & diverged & vs.\ MSE (\%) \\
+\midrule
+\input{tables/fixed.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[!htbp]
+\centering\caption{ETTm1, $H=96$, DLinear: attempts to repair the failure case (3 seeds; $\Delta$ relative to MSE, positive = worse).}\label{tab:fix}
+\scriptsize\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{llcc}
+\toprule
+Change & Loss & Test MSE & $\Delta$ (\%) \\
+\midrule
+\input{tables/fix.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[!htbp]
+\centering\caption{Time-Series-Library, every horizon (test MSE, one seed, best in bold): iTransformer and PatchTST.}\label{tab:tslibfulla}
+\scriptsize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llc cccc}
+\toprule
+Backbone & Data & $H$ & MSE & FreDF & WST-AR(2) & WST-AR(2)+WC \\
+\midrule
+\input{tables/tslib_full_a.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[!htbp]
+\centering\caption{Time-Series-Library, every horizon (test MSE, one seed, best in bold): TimeMixer and DLinear.}\label{tab:tslibfullb}
+\scriptsize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llc cccc}
+\toprule
+Backbone & Data & $H$ & MSE & FreDF & WST-AR(2) & WST-AR(2)+WC \\
+\midrule
+\input{tables/tslib_full_b.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\FloatBarrier
+\section{Mechanism analysis}\label{app:mech}
+Table~\ref{tab:mech} reports residual statistics of DLinear models (3 seeds). Fig.~\ref{fig:mech} shows (a) the learned scale with and without the log-determinant, (b) the learned correlation of $\Sigma$ against the empirical residual correlation, and (c) the learned PACF of WST-AR(8).
+
+\begin{table}[!htbp]
+\centering\caption{Residual statistics (DLinear, test set unless noted): excess kurtosis on train/test, test/train variance ratio, mean absolute off-diagonal correlation of raw and whitened residuals, learned $\nu$.}\label{tab:mech}
+\footnotesize
+\begin{tabular}{ll ccccccc}
+\toprule
+Data & Loss & test MSE & kurt.\ train & kurt.\ test & var.\ ratio & raw corr. & whitened corr. & $\hat\nu$ \\
+\midrule
+\input{tables/mech.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!htbp]\centering
+\includegraphics[width=\textwidth]{figs/fig17_mechanism.png}
+\caption{Mechanism analysis: (a) $\log|\Sigma|/H$ during training with and without the log-determinant (ETTh2, DLinear); (b) ETTh1 residual correlation of the MSE model (lower triangle) versus correlation of the learned full $\Sigma$ (upper triangle); (c) learned partial autocorrelations of WST-AR(8).}\label{fig:mech}
+\end{figure}
+
+\FloatBarrier
+\section{Reproducibility checklist}\label{app:repro}
+\begin{table}[!htbp]
+\centering\caption{Reproducibility details.}\label{tab:repro}
+\scriptsize
+\begin{tabular}{P{2.2cm}P{5.6cm}}
+\toprule
+Item & Value \\
+\midrule
+Data sources & ETDataset; LSTNet multivariate-time-series-data (public GitHub); TSLib collection on Hugging Face (Weather) \\
+Splits & ETT: 8,640/2,880/2,880 h (ETTm: $\times4$); others 70/10/20\,\% chronological \\
+Normalisation & per-channel z-score with training statistics \\
+Input / horizons & 96 / 96, 192, 336, 720 \\
+Optimiser & Adam, lr $10^{-3}$ (network), $3\cdot10^{-3}$ (loss parameters), batch 32 \\
+Stopping & $\le15$ epochs, patience 3 on validation MSE (fixed-budget control: last epoch) \\
+Loss init. & $\Sigma=I$, $\nu=2.05+\mathrm{softplus}(\eta)\approx10$, $\kappa=0$ \\
+Seeds & 0--4 (main, ablation A), 0--2 (other blocks, benchmark), 0--1 (PatchTST-style, $H=720$), 2021 (TSLib default) \\
+Hardware & original study: 2-core Intel Xeon 2.1\,GHz, 7\,GB RAM, no GPU; re-execution: Kaggle (NVIDIA T4 GPUs for TSLib) \\
+Software & Python 3.13, JAX 0.12, Optax 0.2.8, NumPy 2.5, SciPy 1.18, scikit-learn 1.9 \\
+Runs & $\approx$1,400 original (main 280, ablation 560, extended 600) + 1,641 re-executed (C 794, D 500, F 347) \\
+TSLib & commit \texttt{4e938a1}, official scripts, only \texttt{--loss} changed; WST port \texttt{wst\_loss\_torch.py} \\
+Code & \texttt{ettlib.py}, \texttt{e\_lib.py}, \texttt{run\_*.py}, \texttt{analyze\_*.py}; notebooks B (method), C (base papers, benchmark), D (ablation), E (extended validation), F (TSLib backbones) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\FloatBarrier
+\end{document}

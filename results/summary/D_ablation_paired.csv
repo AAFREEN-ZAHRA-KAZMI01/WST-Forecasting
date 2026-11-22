@@ -1,0 +1,25 @@
+comparison,mean_change_pct,won,p
+"Student-t vs Gaussian, isotropic",-3.9062443835910705,18/20,<0.001
+"Student-t vs Gaussian, diagonal",-1.3409933539400014,16/20,0.009
+"Student-t vs Gaussian, spectral",-3.7500593693558626,19/20,<0.001
+"Student-t vs Gaussian, AR(2)",-3.8108534815563986,16/20,<0.001
+"Student-t vs Gaussian, full",-4.520133828375648,15/20,0.004
+"Student-t vs Gaussian, SAR",-3.038492309261777,10/12,0.009
+spectral vs isotropic (t),-1.589661615242693,18/20,<0.001
+AR(2) vs isotropic (t),-1.295144563055432,17/20,<0.001
+learned nu vs nu=3,-0.06676798540704205,10/12,0.002
+learned nu vs nu=10,-0.20044193740168895,7/12,0.569
+learned nu vs nu=30,-0.50572476612445,5/12,0.850
+"with vs without log|Sigma|, spectral",-1.348218416170564,11/12,<0.001
+"with vs without log|Sigma|, full",-1.6971817750700964,6/12,0.733
+"with vs without log|Sigma|, AR(2)",-0.40535075327500875,7/12,0.470
+AR(1) vs AR(2),0.564802709741452,3/12,0.266
+AR(4) vs AR(2),0.18112115984563748,6/12,0.176
+AR(8) vs AR(2),0.3785494955423805,6/12,0.176
+AR(16) vs AR(2),0.5792415777870364,6/12,0.176
+WST-SAR vs WST-AR(2),0.3553814716815336,3/12,0.034
+Gaussian isotropic vs MSE (sanity),0.09638822371596026,10/20,0.956
+"AR(2) vs MSE, 10 % contaminated labels",-5.766012202025925,20/20,<0.001
+"full WST vs MSE, 10 % contaminated labels",-5.438409375453398,20/20,<0.001
+"AR(2) vs MSE, fixed 15-epoch budget",-5.643283188600425,12/12,<0.001
+"full WST vs MSE, fixed 15-epoch budget",-5.403395750461198,12/12,<0.001

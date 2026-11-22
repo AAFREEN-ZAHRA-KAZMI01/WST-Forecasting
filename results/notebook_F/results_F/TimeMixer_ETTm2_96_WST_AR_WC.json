@@ -1,0 +1,1 @@
+{"model": "TimeMixer", "dataset": "ETTm2", "horizon": 96, "loss": "WST_AR_WC", "mse": 0.17054221034049988, "mae": 0.2519831359386444, "seconds": 128, "script": "TimeMixer_ETTm2.sh", "gpu": true}

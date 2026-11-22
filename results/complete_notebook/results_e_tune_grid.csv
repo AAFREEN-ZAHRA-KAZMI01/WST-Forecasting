@@ -1,0 +1,22 @@
+ds,model,method,config,loss,tag,val,test,seed
+ETTh1,dlinear,timeo1_off,timeo1_off_a0.2,timeo1_off_a0.2,lrl0.003,0.6501230450382577,0.38678676582069654,0
+ETTh1,dlinear,wst_spec,wst_spec lr_loss=0.003,wst_spec,lrl0.003,0.6601454800109002,0.3803816946753174,0
+ETTh1,dlinear,fredf_off,fredf_off_a0.8,fredf_off_a0.8,lrl0.003,0.6671584189422234,0.37979968321204155,0
+ETTh1,dlinear,wst,wst lr_loss=0.01,wst,lrl0.01,0.674469079194318,0.3769695241868909,0
+ETTh1,dlinear,ar_t2,ar_t2 lr_loss=0.001,ar_t2,lrl0.001,0.6626803472244486,0.380285649749268,0
+ETTh1,dlinear,fredf_off,fredf_off_a0.2,fredf_off_a0.2,lrl0.003,0.6629901743469212,0.3837038689641308,0
+ETTh1,dlinear,distdf_off,distdf_off_a0.5,distdf_off_a0.5,lrl0.003,0.6562568356035469,0.39134688982751986,0
+ETTh1,dlinear,timeo1_off,timeo1_off_a0.8,timeo1_off_a0.8,lrl0.003,0.6626515896837865,0.38563373203999957,0
+ETTh1,dlinear,distdf_off,distdf_off_a0.005,distdf_off_a0.005,lrl0.003,0.6490594960914123,0.38734363269895594,0
+ETTh1,dlinear,ar_t2,ar_t2 lr_loss=0.01,ar_t2,lrl0.01,0.6724422757805153,0.3779553956309577,0
+ETTh1,dlinear,distdf_off,distdf_off_a0.2,distdf_off_a0.2,lrl0.003,0.6528510290098423,0.3927568379412189,0
+ETTh1,dlinear,wst,wst lr_loss=0.001,wst,lrl0.001,0.6669158938155884,0.3786990592038824,0
+ETTh1,dlinear,timeo1_off,timeo1_off_a0.5,timeo1_off_a0.5,lrl0.003,0.6531054094733159,0.3896395105148489,0
+ETTh1,dlinear,fredf_off,fredf_off_a1.0,fredf_off_a1.0,lrl0.003,0.6677691420276032,0.3797227028364645,0
+ETTh1,dlinear,timeo1_off,timeo1_off_a1.0,timeo1_off_a1.0,lrl0.003,0.6767824081495255,0.3912445707566577,0
+ETTh1,dlinear,distdf_off,distdf_off_a0.05,distdf_off_a0.05,lrl0.003,0.6484659131514758,0.3877289666287296,0
+ETTh1,dlinear,fredf_off,fredf_off_a0.5,fredf_off_a0.5,lrl0.003,0.6642740572335588,0.3802390027557814,0
+ETTh1,dlinear,wst_spec,wst_spec lr_loss=0.001,wst_spec,lrl0.001,0.667144486834231,0.3819399722551723,0
+ETTh1,dlinear,wst,wst lr_loss=0.003,wst,lrl0.003,0.6726775082052289,0.3768695344392526,0
+ETTh1,dlinear,wst_spec,wst_spec lr_loss=0.01,wst_spec,lrl0.01,0.667897574147618,0.3794401346398916,0
+ETTh1,dlinear,ar_t2,ar_t2 lr_loss=0.003,ar_t2,lrl0.003,0.6680174695902261,0.3796061740590536,0

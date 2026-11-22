@@ -1,0 +1,1 @@
+{"model": "DLinear", "dataset": "Weather", "horizon": 336, "loss": "WST_AR_WC", "mse": 0.2819059193134308, "mae": 0.3321513533592224, "seconds": 109, "script": "DLinear_ETTh1.sh (adapted from ETTh1)", "gpu": true}

@@ -1,0 +1,5 @@
+ours,vs,delta_pct,ci_lo,ci_hi,wins,pairs,p
+WST-S,MSE,-4.529648465781211,,,1,1,
+WST-S,FreDF,1.1604600848022173,,,0,1,
+WST-AR(2),MSE,-5.371604943893161,,,1,1,
+WST-AR(2),FreDF,0.2683223338832308,,,0,1,
