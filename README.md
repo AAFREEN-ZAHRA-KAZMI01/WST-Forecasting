@@ -409,7 +409,8 @@ The full bibliography (28 entries) is in [`paper/latex/refs.bib`](paper/latex/re
 ## 10. 🤝 Team, acknowledgements and license
 
 - **Team:** Aafreen Zahra Kazmi, Anabiya Fatima , Minal Shahid  — Department of Artificial Intelligence, FAST-NUCES Islamabad.
-- **Course:** Mathematical Foundations for AI (MAI-1B), Fall 2026. [Instructor acknowledgement to be added.]
+- **Course:** Mathematical Foundations for AI (MAI-1B), Fall 2026 ,
+- **Instructor:** Sir Sohail Abbas
 - **Data:** ETDataset, the LSTNet multivariate time-series collection and the Time-Series-Library dataset mirror; **code** of the base papers was used only to verify our loss ports.
 - **AI assistance:** an AI assistant (Claude, Anthropic) was used for implementing code, running experiments. the authors designed the study and verified the code, results and text.
 - **License:** [MIT](LICENSE) for the code in this repository. Datasets and third-party libraries keep their own licenses.
