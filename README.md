@@ -14,7 +14,7 @@
 
 *Mathematical Foundations for AI — research project, FAST-NUCES Islamabad (MAI-1B), November 2026*
 
-**Aafreen Zahra Kazmi** · [Co-author 2] · [Co-author 3]
+**Aafreen Zahra Kazmi** · **Minal Shahid** · **Anabiya Fatima**
 
 </div>
 
