@@ -60,7 +60,7 @@ If you use the code, the results or the loss, please cite:
 ```bibtex
 @techreport{kazmi2026wst,
   title       = {Whitened Student-$t$ Losses with Structured Horizon Covariance for Robust Multi-Step Time-Series Forecasting},
-  author      = {Kazmi, Aafreen Zahra and {[Co-author 2]} and {[Co-author 3]}},
+  author      = {{ Aafreen Zahra Kazmi} , {Anabiya Fatima} and {Minal Shahid}},
   institution = {FAST National University of Computer and Emerging Sciences (FAST-NUCES), Islamabad},
   type        = {Research project, Mathematical Foundations for AI},
   year        = {2026},
@@ -408,10 +408,10 @@ The full bibliography (28 entries) is in [`paper/latex/refs.bib`](paper/latex/re
 
 ## 10. 🤝 Team, acknowledgements and license
 
-- **Team:** Aafreen Zahra Kazmi, [Co-author 2], [Co-author 3] — Department of Artificial Intelligence, FAST-NUCES Islamabad.
+- **Team:** Aafreen Zahra Kazmi, Anabiya Fatima , Minal Shahid  — Department of Artificial Intelligence, FAST-NUCES Islamabad.
 - **Course:** Mathematical Foundations for AI (MAI-1B), Fall 2026. [Instructor acknowledgement to be added.]
 - **Data:** ETDataset, the LSTNet multivariate time-series collection and the Time-Series-Library dataset mirror; **code** of the base papers was used only to verify our loss ports.
-- **AI assistance:** an AI assistant (Claude, Anthropic) was used for implementing code, running experiments and drafting text; the authors designed the study and verified the code, results and text.
+- **AI assistance:** an AI assistant (Claude, Anthropic) was used for implementing code, running experiments. the authors designed the study and verified the code, results and text.
 - **License:** [MIT](LICENSE) for the code in this repository. Datasets and third-party libraries keep their own licenses.
 
 <div align="center">
